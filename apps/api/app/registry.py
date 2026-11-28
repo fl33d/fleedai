@@ -209,7 +209,7 @@ def normalise_model(connection: GatewayConnection, raw: dict[str, Any], index: i
 
     status = str(raw.get("execution_status") or ("ready" if raw.get("available", True) else "unavailable"))
     available = raw.get("available") is not False and status.casefold() not in {
-        "disabled", "unavailable", "failed", "error", "offline", "not_ready"
+        "disabled", "unavailable", "failed", "error", "offline", "not_ready", "cooldown", "rate_limited", "rate-limited"
     }
 
     provider_id = (
@@ -282,7 +282,7 @@ def rank_models(
     required = {value.lower() for value in (required_capabilities or set())}
 
     def key(model: dict[str, Any]) -> tuple[float, int, int]:
-        values = [(float(model[field]), weight) for field, weight in weights.items() if isinstance(model.get(field), (int, float))]
+        values = [((float(model[field]) * 100 if 0 <= float(model[field]) <= 1 else float(model[field])), weight) for field, weight in weights.items() if isinstance(model.get(field), (int, float))]
         if not values and isinstance(model.get("score"), (int, float)):
             score = float(model["score"])
         elif values:
