@@ -68,6 +68,8 @@ def test_gateway_without_its_required_key_is_not_configured():
         '[{"id":"unsafe","base_url":"https://user:pass@example.com/v1"}]',
         '[{"id":"badkey","base_url":"https://example.com/v1","api_key_env":"OPENROUTER_API_KEY"}]',
         '[{"id":"inline","base_url":"https://example.com/v1","api_key":"do-not-embed"}]',
+        '[{"id":"header","base_url":"https://example.com/v1","headers":{"x-api-key":"do-not-embed"}}]',
+        '[{"id":"query","base_url":"https://example.com/v1","models_params":{"api_key":"do-not-embed"}}]',
     ],
 )
 def test_invalid_gateway_configuration_is_rejected(raw):
