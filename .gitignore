@@ -1,0 +1,24 @@
+# Private personal data
+/private/
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Node
+node_modules/
+dist/
+
+# Local databases and backups
+*.sqlite
+*.sqlite3
+*.db
+*.dump
