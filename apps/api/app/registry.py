@@ -270,6 +270,7 @@ def rank_models(
     models: list[dict[str, Any]],
     strategy: str = "balanced",
     required_capabilities: set[str] | None = None,
+    min_context_length: int | None = None,
 ) -> list[dict[str, Any]]:
     """Rank available models using upstream scores only; missing metrics are not invented."""
     weights = {
@@ -298,5 +299,6 @@ def rank_models(
         model for model in models
         if model.get("available", True)
         and required.issubset({str(value).lower() for value in model.get("capabilities", [])})
+        and (min_context_length is None or (isinstance(model.get("context_length"), int) and model["context_length"] >= min_context_length))
     ]
     return sorted(eligible, key=key, reverse=True)
