@@ -29,7 +29,8 @@ class GatewayConnection:
 
 _ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 _ENV_PATTERN = re.compile(r"^FLEEDAI_[A-Z0-9_]+$")
-_UNSAFE_HEADERS = {"authorization", "proxy-authorization", "cookie", "set-cookie"}
+_SAFE_STATIC_HEADERS = {"http-referer", "x-title", "user-agent"}
+_UNSAFE_PARAMETER_NAMES = {"key", "api_key", "token", "secret", "password", "authorization"}
 
 
 def load_gateway_connections(
@@ -119,11 +120,13 @@ def load_gateway_connections(
         headers = item.get("headers") or {}
         if not isinstance(params, dict):
             raise GatewayConfigurationError(f"Gateway '{gateway_id}' models_params must be an object.")
+        if any(any(part in str(key).casefold() for part in _UNSAFE_PARAMETER_NAMES) for key in params):
+            raise GatewayConfigurationError(f"Gateway '{gateway_id}' models_params must not contain credential-like query parameters.")
         if not isinstance(headers, dict) or any(not isinstance(k, str) or not isinstance(v, str) for k, v in headers.items()):
             raise GatewayConfigurationError(f"Gateway '{gateway_id}' headers must be a string-to-string object.")
-        if any(key.casefold() in _UNSAFE_HEADERS for key in headers):
+        if any(key.casefold() not in _SAFE_STATIC_HEADERS for key in headers):
             raise GatewayConfigurationError(
-                f"Gateway '{gateway_id}' must use api_key_env for credentials, not an Authorization or cookie header."
+                f"Gateway '{gateway_id}' may only set non-secret identification headers; use api_key_env for credentials."
             )
 
         try:
