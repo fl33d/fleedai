@@ -1,0 +1,34 @@
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="FLEEDAI_", case_sensitive=False)
+
+    database_url: str = "postgresql+asyncpg://fleedai:fleedai@localhost:5432/fleedai"
+    private_dir: Path = Path("./private")
+    gateway_base_url: str = "http://127.0.0.1:3001/v1"
+    gateway_api_key: str = ""
+    planner_model: str = ""
+    researcher_model: str = ""
+    analyst_model: str = ""
+    builder_model: str = ""
+    critic_model: str = ""
+    synthesis_model: str = ""
+    searxng_url: str = ""
+    allowed_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    import_max_bytes: int = 536_870_912
+
+    @property
+    def cors_origins(self) -> list[str]:
+        return [item.strip() for item in self.allowed_origins.split(",") if item.strip()]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+settings = get_settings()

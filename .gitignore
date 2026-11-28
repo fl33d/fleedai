@@ -1,24 +1,45 @@
-# Private personal data
-/private/
-
-# Secrets
+# Secrets and private user data
 .env
 .env.*
 !.env.example
+/private/
 *.pem
 *.key
+*.token
+secrets/
 
 # Python
+.venv/
+venv/
 __pycache__/
 *.py[cod]
-.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
 
 # Node
 node_modules/
 dist/
+.vite/
 
 # Local databases and backups
 *.sqlite
 *.sqlite3
 *.db
 *.dump
+*.sql.gz
+backups/
+
+# OS/editor
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Generated files and local backups
+*.tsbuildinfo
+*.bak
+
+# Generated files and local backups
+*.tsbuildinfo
+*.bak

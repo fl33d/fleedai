@@ -1,0 +1,70 @@
+name: fleedai
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-fleedai}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-fleedai}
+    volumes:
+      - fleedai-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-fleedai} -d ${POSTGRES_DB:-fleedai}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ./apps/api
+    environment:
+      FLEEDAI_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-fleedai}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-fleedai}
+      FLEEDAI_PRIVATE_DIR: /data/private
+      FLEEDAI_GATEWAY_BASE_URL: ${FLEEDAI_GATEWAY_BASE_URL:-http://host.docker.internal:3001/v1}
+      FLEEDAI_GATEWAY_API_KEY: ${FLEEDAI_GATEWAY_API_KEY:-}
+      FLEEDAI_PLANNER_MODEL: ${FLEEDAI_PLANNER_MODEL:-}
+      FLEEDAI_RESEARCHER_MODEL: ${FLEEDAI_RESEARCHER_MODEL:-}
+      FLEEDAI_ANALYST_MODEL: ${FLEEDAI_ANALYST_MODEL:-}
+      FLEEDAI_BUILDER_MODEL: ${FLEEDAI_BUILDER_MODEL:-}
+      FLEEDAI_CRITIC_MODEL: ${FLEEDAI_CRITIC_MODEL:-}
+      FLEEDAI_SYNTHESIS_MODEL: ${FLEEDAI_SYNTHESIS_MODEL:-}
+      FLEEDAI_SEARXNG_URL: ${FLEEDAI_SEARXNG_URL:-}
+      FLEEDAI_ALLOWED_ORIGINS: http://localhost:${FLEEDAI_WEB_PORT:-3000},http://127.0.0.1:${FLEEDAI_WEB_PORT:-3000},http://localhost:5173,http://127.0.0.1:5173
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - default
+      - fleedai-gateway
+    user: "${FLEEDAI_UID:-1000}:${FLEEDAI_GID:-1000}"
+    volumes:
+      - ./private:/data/private
+    ports:
+      - "127.0.0.1:${FLEEDAI_API_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./apps/web
+    ports:
+      - "127.0.0.1:${FLEEDAI_WEB_PORT:-3000}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  fleedai-postgres:
+
+networks:
+  fleedai-gateway:
+    external: true
+    name: fleedai-gateway
