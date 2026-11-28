@@ -441,6 +441,9 @@ function App() {
                 {model.reliability_score !== undefined && <span>Reliability {formatScore(model.reliability_score)}</span>}
                 {model.speed_score !== undefined && <span>Speed {formatScore(model.speed_score)}</span>}
                 {model.intelligence_score !== undefined && <span>Intelligence {formatScore(model.intelligence_score)}</span>}
+                {model.score !== undefined && <span>Score {formatScore(model.score)}</span>}
+                {model.limits !== undefined && <span>Limits {formatModelMeta(model.limits)}</span>}
+                {model.pricing !== undefined && <span>Pricing {formatModelMeta(model.pricing)}</span>}
               </div>
               <div className="model-catalog-id">{model.id}</div>
             </article>)}
@@ -504,6 +507,11 @@ function formatContext(value: number) {
 
 function formatScore(value: number) {
   return String(Math.round(value <= 1 ? value * 100 : value));
+}
+
+function formatModelMeta(value: Record<string, unknown> | string | number) {
+  const text = typeof value === "object" ? JSON.stringify(value) : String(value);
+  return text.length > 64 ? text.slice(0, 61) + "..." : text;
 }
 
 function strategyLabel(strategy: string) {
