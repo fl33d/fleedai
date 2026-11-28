@@ -8,7 +8,7 @@ from typing import Any, Literal, TypedDict
 from langgraph.graph import END, START, StateGraph
 
 from .config import settings
-from .gateway import complete
+from .gateway import choose_model_routes, complete
 from .search import search_web
 
 Role = Literal["researcher", "analyst", "builder"]
@@ -143,7 +143,7 @@ def build_workflow():
             ]
         return {
             "plan": plan,
-            "events": state.get("events", []) + [{"stage": "coordinator", "status": "complete", "detail": f"Created {len(plan)} worker assignments", "model": result.get("model")}],
+            "events": state.get("events", []) + [{"stage": "coordinator", "status": "complete", "detail": f"Created {len(plan)} worker assignments", "model": result.get("model"), "provider": result.get("provider"), "gateway": result.get("gateway")}],
             "usage": result.get("usage", {}),
         }
 
@@ -151,8 +151,15 @@ def build_workflow():
         plan = state.get("plan", [])
         memory = _memory_context(state.get("approved_memory", []))
 
+        worker_routes = await choose_model_routes(state.get("strategy", "smart"), len(plan))
+
         async def run_one(index: int, assignment: dict[str, Any]) -> dict[str, Any]:
             role = assignment["role"]
+            configured_model = _model_for(state.get("strategy", "smart"), role)
+            selected_model = configured_model if not configured_model.startswith("auto:") else (
+                worker_routes[index] if index < len(worker_routes) else configured_model
+            )
+            use_fallback = selected_model != configured_model or selected_model.startswith("auto:")
             sources: list[dict[str, Any]] = []
             for query in assignment.get("search_queries", [])[:3]:
                 found = await search_web(query, limit=4)
@@ -177,27 +184,31 @@ def build_workflow():
                 "and cite provided sources using their exact IDs, for example [S1-1]."
             )
             response = await complete(
-                model=_model_for(state.get("strategy", "smart"), role),
+                model=selected_model,
                 system=f"You are FleedAI's {role}. {ROLE_GUIDANCE[role]} Work only on your assignment. Do not claim to have searched unless search results are supplied.",
                 user=task,
                 max_tokens=1800,
+                fallback_strategy=state.get("strategy", "smart") if use_fallback else None,
             )
             return {
                 "worker": role,
                 "assignment": assignment["task"],
                 "output": response["content"],
                 "model": response.get("model"),
+                "provider": response.get("provider"),
+                "gateway": response.get("gateway"),
+                "gateway_id": response.get("gateway_id"),
                 "usage": response.get("usage", {}),
                 "sources": sources,
                 "status": "complete",
             }
 
-        results = await asyncio.gather(*(run_one(i + 1, task) for i, task in enumerate(plan)))
+        results = await asyncio.gather(*(run_one(i, task) for i, task in enumerate(plan)))
         # Keep each worker's source IDs intact so citations remain resolvable
         # when the contributions reach the final synthesiser.
         merged_sources = [source for result in results for source in result.get("sources", [])]
         events = state.get("events", []) + [
-            {"stage": result["worker"], "status": "complete", "detail": "Assignment finished", "model": result.get("model")}
+            {"stage": result["worker"], "status": "complete", "detail": "Assignment finished", "model": result.get("model"), "provider": result.get("provider"), "gateway": result.get("gateway")}
             for result in results
         ]
         return {"worker_results": results, "sources": merged_sources, "events": events}
@@ -215,7 +226,7 @@ def build_workflow():
         )
         return {
             "critique": result["content"],
-            "events": state.get("events", []) + [{"stage": "critic", "status": "complete", "detail": "One review pass completed", "model": result.get("model")}],
+            "events": state.get("events", []) + [{"stage": "critic", "status": "complete", "detail": "One review pass completed", "model": result.get("model"), "provider": result.get("provider"), "gateway": result.get("gateway")}],
         }
 
     async def synthesise(state: WorkflowState) -> dict[str, Any]:
@@ -259,7 +270,7 @@ def build_workflow():
             model_name = result.get("model")
         return {
             "answer": answer,
-            "events": state.get("events", []) + [{"stage": "synthesiser", "status": "complete", "detail": "Final response ready", "model": model_name}],
+            "events": state.get("events", []) + [{"stage": "synthesiser", "status": "complete", "detail": "Final response ready", "model": model_name, "provider": result.get("provider"), "gateway": result.get("gateway")}],
         }
 
     def route_after_plan(state: WorkflowState) -> str:
