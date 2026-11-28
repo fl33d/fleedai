@@ -105,11 +105,20 @@ id -g
 
 Put those two numbers into `FLEEDAI_UID` and `FLEEDAI_GID` in `.env` if they are not `1000`.
 
-6. Start the local foundation:
+6. Create the shared gateway network once:
+
+```fish
+docker network inspect fleedai-gateway >/dev/null 2>&1
+or docker network create fleedai-gateway
+```
+
+7. Start the local foundation:
 
 ```fish
 docker compose up -d --build
 ```
+
+If FreeLLMAPI is running in a separate Compose project, attach its service to this same external network with the network alias freellmapi. Keep its host-published port on 127.0.0.1.
 
 Open **http://localhost:3000**. API health is available at **http://localhost:8000/health**.
 
