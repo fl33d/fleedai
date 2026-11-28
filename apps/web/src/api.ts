@@ -26,6 +26,45 @@ export type RunResult = {
   created_at?: string;
 };
 
+
+export type ModelCard = {
+  id: string;
+  model_id: string;
+  name: string;
+  gateway_id: string;
+  gateway_name: string;
+  provider: string;
+  provider_id?: string | null;
+  available: boolean;
+  execution_status: string;
+  context_length: number | null;
+  capabilities: string[];
+  supported_parameters: string[];
+  score?: number;
+  reliability_score?: number;
+  speed_score?: number;
+  intelligence_score?: number;
+  limits?: Record<string, unknown> | string | number;
+  pricing?: Record<string, unknown> | string | number;
+};
+
+export type GatewayStatus = {
+  id: string;
+  name: string;
+  base_url: string;
+  enabled: boolean;
+  configured: boolean;
+  reachable: boolean;
+  model_count: number;
+  error: string;
+};
+
+export type ModelRegistry = {
+  configured: boolean;
+  data: ModelCard[];
+  gateways: GatewayStatus[];
+};
+
 export type MemoryItem = {
   id: string;
   title: string;
@@ -37,6 +76,7 @@ export type MemoryItem = {
 
 export const api = {
   status: () => request<any>("/api/status"),
+  models: () => request<ModelRegistry>("/api/models"),
   runs: () => request<{ data: RunResult[] }>("/api/runs"),
   memories: (status = "pending") => request<{ data: MemoryItem[] }>(`/api/memories?status_filter=${status}`),
   imports: () => request<{ data: Array<any> }>("/api/imports"),

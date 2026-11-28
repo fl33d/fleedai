@@ -10,7 +10,7 @@ This starter is the first implementation scaffold, not a finished production pla
 
 - FastAPI backend with LangGraph task flow (`quick`, `normal`, `deep`).
 - React + Vite frontend with task submission, run history, gateway status and memory review.
-- FreeLLMAPI-compatible OpenAI gateway adapter.
+- Provider-neutral adapter for multiple OpenAI-compatible gateway endpoints, including FreeLLMAPI and OpenRouter.
 - Optional SearXNG search connector for researcher workers.
 - PostgreSQL with pgvector extension enabled for the later semantic-memory stage.
 - Local ChatGPT ZIP import: retains the original ZIP under `private/`, indexes text conversations, and creates **pending** memory candidates.
@@ -36,20 +36,22 @@ React UI ── /api ──► FastAPI (127.0.0.1:8000)
              synthesiser
                 │
                 ▼
-       OpenAI-compatible gateway
-       (FreeLLMAPI at host:3001)
+       FleedAI model registry and router
                 │
-       ┌────────┼─────────┐
-       ▼        ▼         ▼
-    enabled providers / local model endpoints
+       ┌────────┼──────────┐
+       ▼        ▼          ▼
+   FreeLLMAPI OpenRouter  Other compatible gateways
+       │        │          │
+       └────────┴──────────┘
+          model/provider pool
 ```
 
 **Responsibilities are separate:**
 
-- **FreeLLMAPI** is an optional model gateway. It manages provider adapters, model routing, key storage, quota-aware fallback and its own Fusion mode.
-- **FleedAI** is the orchestration and memory application. It owns task planning, independent worker assignments, bounded critique, synthesis, project context and approval rules.
+- **Gateways** expose model catalogues and inference endpoints. FreeLLMAPI and OpenRouter are supported examples; either can aggregate many upstream model providers.
+- **FleedAI** owns the combined registry, capability filtering, strategy ranking, worker diversity, bounded fallback, task planning, critique, synthesis and memory approval rules.
 
-FleedAI talks to any OpenAI-compatible gateway. FreeLLMAPI is the initial adapter target, not a hard dependency. It can be replaced later without rewriting the orchestration layer.
+FleedAI is not centred on any model provider. It currently connects to multiple OpenAI-compatible gateway endpoints. That describes the API protocol, not a dependency on OpenAI as a service. Native Anthropic or Gemini API adapters are separate future integrations; those providers can also be reached through a compatible gateway.
 
 ## Local prerequisites
 
@@ -62,72 +64,106 @@ No need to change system Python or install a model locally for the first run. Th
 
 ## First setup
 
-Run commands from your existing local repository folder. The current workspace from the earlier scaffold is `~/Roadmap/AI-Platform`; it can stay named that locally while the GitHub repository is `fleedai`.
+The public source repository is [fl33d/fleedai](https://github.com/fl33d/fleedai). Clone it into your preferred workspace:
 
-1. Copy this starter's files into the existing repository. Back up the short scaffold README before replacing it:
+~~~fish
+mkdir -p ~/Roadmap
+cd ~/Roadmap
+git clone https://github.com/fl33d/fleedai.git FleedAI
+cd FleedAI
+~~~
 
-```fish
-cd ~/Roadmap/AI-Platform
-cp README.md README.initial-scaffold.md
-```
+Create the private data directories and environment file:
 
-2. Extract the starter archive into that directory (adjust the download filename if your browser names it differently):
-
-```fish
-unzip -o ~/Downloads/FleedAI-starter.zip -d /tmp/fleedai-starter
-cp -a /tmp/fleedai-starter/fleedai/. ~/Roadmap/AI-Platform/
-```
-
-3. Create the private folders and environment file:
-
-```fish
+~~~fish
 mkdir -p private/import/exports private/memory private/backups
 chmod 700 private private/import private/import/exports private/memory private/backups
 cp .env.example .env
 chmod 600 .env
-```
+~~~
 
-4. Generate a random database password and write it into `.env`. This uses OpenSSL and does not require a paid service:
+Generate a database password locally:
 
-```fish
+~~~fish
 set dbpass (openssl rand -hex 32)
-sed -i "s/replace-with-a-long-random-hex-value/$dbpass/" .env
-```
+sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$dbpass|" .env
+set -e dbpass
+~~~
 
-5. Match the container's private-folder ownership to your Linux user:
+Check your user and group IDs:
 
-```fish
+~~~fish
 id -u
 id -g
-```
+~~~
 
-Put those two numbers into `FLEEDAI_UID` and `FLEEDAI_GID` in `.env` if they are not `1000`.
+Set FLEEDAI_UID and FLEEDAI_GID in .env to those values if they differ from the defaults.
 
-6. Start the local foundation:
+Create the shared Docker network required by the API:
 
-```fish
+~~~fish
+docker network inspect fleedai-gateway >/dev/null 2>&1
+or docker network create fleedai-gateway
+~~~
+
+Start the local foundation:
+
+~~~fish
 docker compose up -d --build
-```
+~~~
 
-Open **http://localhost:3000**. API health is available at **http://localhost:8000/health**.
+Open **http://localhost:3000**. API health is available at **http://localhost:8000/health**. The interface and database can run before any model gateway is connected; the model pool will show gateways as disconnected until configured.
 
-## Connect FreeLLMAPI
+## Connect model gateways
 
-FreeLLMAPI is not installed or started by this Compose file. Keep it as its own independently maintained local service, bound to `127.0.0.1:3001` as its own Compose configuration recommends.
+FleedAI can keep multiple OpenAI-compatible gateway connections active at the same time. The model registry combines their catalogues and gives each model a stable qualified ID in the form \`gateway_id::model_id\`, so identical model IDs from different gateways do not collide.
 
-After FreeLLMAPI is installed locally, create its unified API key in its own dashboard. Put that key in `.env` as `FLEEDAI_GATEWAY_API_KEY`.
+The legacy single-gateway variables remain supported:
 
-**Docker networking detail:** `host.docker.internal` points to the Docker host gateway, not the host's loopback interface. FreeLLMAPI's default `127.0.0.1` port binding therefore will not normally be reachable from the FleedAI API container. On a standard Linux Docker bridge, inspect the bridge address with `ip -brief address show docker0`. If you later connect the gateway, bind its port only to that Docker bridge IP by setting `HOST_BIND` in FreeLLMAPI's own `.env` to the address shown (often `172.17.0.1`), then keep FleedAI's `FLEEDAI_GATEWAY_BASE_URL` at `http://host.docker.internal:3001/v1`. Do not use `0.0.0.0` just to make this work; that can expose the gateway on every network interface. Re-check your firewall and actual bridge address before enabling the connection.
+- \`FLEEDAI_GATEWAY_BASE_URL\`
+- \`FLEEDAI_GATEWAY_API_KEY\`
 
-Do not create or use third-party model-provider accounts unless you meet that provider's age and eligibility requirements and its current terms permit your intended use. Never evade free-tier limits or account restrictions. The gateway is deliberately optional; this first build can be started and inspected before any model provider is connected.
+To configure multiple gateways, set \`FLEEDAI_GATEWAYS_JSON\` in the root \`.env\`. The JSON stores connection metadata and **environment-variable names**, never API-key values. Example:
 
-Restart only the FleedAI API after changing the key:
+\`\`\`json
+[
+  {
+    "id": "freellmapi",
+    "name": "FreeLLMAPI",
+    "base_url": "http://freellmapi:3001/v1",
+    "api_key_env": "FLEEDAI_GATEWAY_API_KEY",
+    "enabled": true,
+    "models_params": {"execution_status": "ready"}
+  },
+  {
+    "id": "openrouter",
+    "name": "OpenRouter",
+    "base_url": "https://openrouter.ai/api/v1",
+    "api_key_env": "FLEEDAI_OPENROUTER_API_KEY",
+    "enabled": true
+  }
+]
+\`\`\`
 
-```fish
-docker compose up -d --force-recreate api
-```
+Put the corresponding credentials in \`.env\`:
 
-Never paste provider keys into chat or source files. Keep FreeLLMAPI's own provider credentials in its encrypted local database; FleedAI only needs its local unified gateway key.
+\`\`\`dotenv
+FLEEDAI_GATEWAY_API_KEY=your-local-freellmapi-unified-key
+FLEEDAI_OPENROUTER_API_KEY=your-openrouter-key
+FLEEDAI_GATEWAY_FALLBACK_ATTEMPTS=3
+\`\`\`
+
+Only configure providers and accounts you are eligible to use under their current terms. Keep \`.env\` mode 600 and never put credentials in the JSON, frontend, source files or Git.
+
+The API discovers each enabled gateway's \`/models\` endpoint, normalises provider, context length and reported capabilities (such as vision and tool calling), and records supplied reliability/speed/intelligence metrics when available. Missing metrics are left unknown rather than invented. The router ranks eligible models by the selected strategy, assigns distinct models/providers to parallel workers where metadata permits, and tries a bounded number of alternatives after retryable provider errors such as rate limits or temporary outages.
+
+When FreeLLMAPI is the only configured gateway, FleedAI preserves its native \`auto:fast\`, \`auto:balanced\` and \`auto:smart\` routing so its own upstream quotas and chain scores remain in control. When multiple gateways are configured, FleedAI can choose directly from the combined model pool.
+
+**Availability is not a quota guarantee.** A model listed as ready may still return 429, become unavailable, or have a shared provider limit. Fallback attempts are bounded and do not bypass provider limits.
+
+FreeLLMAPI can remain on its own Compose stack. The included FleedAI Compose file attaches its API to the external \`fleedai-gateway\` network. Attach the FreeLLMAPI service to that same network and give it the network alias \`freellmapi\`; keep its published port bound to localhost. Do not expose the gateway to the LAN or internet just to connect the containers.
+
+This release supports OpenAI-compatible chat-completion and model-list endpoints. Native provider APIs with different protocols will need dedicated adapters; they are not silently treated as OpenAI-compatible.
 
 ## Search
 
@@ -187,19 +223,11 @@ Set `VITE_API_BASE_URL=http://localhost:8000` in `apps/web/.env.local` when usin
 
 ## GitHub and domains
 
-The intended GitHub repository name is **`fl33d/fleedai`**. The repository did not exist when this starter was prepared, so this bundle has not been pushed. Create it first (private is the sensible default for this personal instance), then add the remote and push your existing `main` branch:
+The public source repository is **[fl33d/fleedai](https://github.com/fl33d/fleedai)**. The local working copy is \`~/Roadmap/FleedAI\`, with \`main\` tracking \`origin/main\`.
 
-```fish
-git remote add origin https://github.com/fl33d/fleedai.git
-git add .
-git status
-git commit -m "Build FleedAI foundation"
-git push -u origin main
-```
+Development changes should be made on feature branches, tested, reviewed and merged through pull requests. Never commit \`.env\`, \`private/\`, provider keys, exports, database dumps or local backups.
 
-Review `git status` before committing. Never commit `.env`, `private/`, exports, provider keys or database dumps.
-
-Initial private-access target discussed: **`ai.fleed.online`**, with a later move to **`ai.fleed.app`**. Neither hostname is configured by this starter. First verify the local application, add authentication, and set up Tailscale access. Only then consider a Cloudflare Tunnel protected by Cloudflare Access. Do not expose ports 3000, 8000, 3001 or the database directly to the public internet.
+No domains or public deployment are configured. First add authentication and private remote access using Tailscale; only then consider a Cloudflare Tunnel protected by Cloudflare Access. Do not expose ports 3000, 8000, 3001 or the database directly to the public internet.
 
 ## Current limitations / next milestones
 

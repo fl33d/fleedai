@@ -9,9 +9,9 @@ import {
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { api, type MemoryItem, type RunResult } from "./api";
+import { api, type GatewayStatus, type MemoryItem, type ModelCard, type RunResult } from "./api";
 
-type View = "chat" | "runs" | "memory" | "settings";
+type View = "chat" | "runs" | "memory" | "models" | "settings";
 type Mode = "quick" | "normal" | "deep";
 type SearchItem = { label: string; meta: string; view?: View; run?: RunResult };
 
@@ -19,6 +19,7 @@ const viewItems: Array<{ id: View; label: string; icon: typeof MessageSquare }> 
   { id: "chat", label: "New chat", icon: MessageSquare },
   { id: "runs", label: "Run history", icon: Clock3 },
   { id: "memory", label: "Memory & imports", icon: Database },
+  { id: "models", label: "Model pool", icon: Cpu },
   { id: "settings", label: "Settings", icon: Settings2 },
 ];
 
@@ -33,6 +34,12 @@ function App() {
   const [runs, setRuns] = useState<RunResult[]>([]);
   const [memories, setMemories] = useState<MemoryItem[]>([]);
   const [imports, setImports] = useState<any[]>([]);
+  const [modelCatalog, setModelCatalog] = useState<ModelCard[]>([]);
+  const [modelGateways, setModelGateways] = useState<GatewayStatus[]>([]);
+  const [modelCatalogLoading, setModelCatalogLoading] = useState(false);
+  const [modelSearch, setModelSearch] = useState("");
+  const [modelFilters, setModelFilters] = useState<string[]>([]);
+  const [minimumContext, setMinimumContext] = useState("0");
   const [currentRun, setCurrentRun] = useState<RunResult | null>(null);
   const [running, setRunning] = useState(false);
   const [busyImport, setBusyImport] = useState(false);
@@ -56,6 +63,7 @@ function App() {
         api.status(), api.runs(), api.memories("pending"), api.imports(),
       ]);
       setStatus(nextStatus);
+      setModelGateways(nextStatus.gateway?.gateways || []);
       setRuns(nextRuns.data);
       setMemories(nextMemories.data);
       setImports(nextImports.data);
@@ -70,6 +78,22 @@ function App() {
     const timer = window.setInterval(() => void refresh(), 12000);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (view !== "models") return;
+    let cancelled = false;
+    setModelCatalogLoading(true);
+    api.models().then((registry) => {
+      if (cancelled) return;
+      setModelCatalog(registry.data || []);
+      setModelGateways(registry.gateways || []);
+    }).catch((e) => {
+      if (!cancelled) setError(e instanceof Error ? e.message : "Could not load the model catalogue");
+    }).finally(() => {
+      if (!cancelled) setModelCatalogLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [view]);
 
   useEffect(() => {
     try {
@@ -185,6 +209,7 @@ function App() {
     { label: "New chat", meta: "Start a task", view: "chat" },
     { label: "Run history", meta: "Past tasks", view: "runs" },
     { label: "Memory & imports", meta: "Context library", view: "memory" },
+    { label: "Model pool", meta: "Models, providers and capabilities", view: "models" },
     { label: "Settings", meta: "Gateway and privacy", view: "settings" },
     ...runs.map((run) => ({ label: run.prompt, meta: `${run.mode} · ${run.status}`, run })),
   ], [runs]);
@@ -192,6 +217,18 @@ function App() {
   const pinnedRuns = runs.filter((run) => pinned.includes(run.id));
   const recentRuns = runs.filter((run) => !pinned.includes(run.id)).slice(0, 8);
   const activeLabel = viewItems.find((item) => item.id === view)?.label ?? "New chat";
+  const visibleModels = modelCatalog.filter((model) => {
+    const query = modelSearch.trim().toLowerCase();
+    const matchesSearch = !query || [
+      model.name, model.model_id, model.provider, model.gateway_name, model.execution_status,
+    ].some((value) => String(value || "").toLowerCase().includes(query));
+    const matchesCapabilities = modelFilters.every((capability) => model.capabilities.includes(capability));
+    const minimum = Number(minimumContext);
+    const matchesContext = !minimum || (model.context_length ?? 0) >= minimum;
+    return matchesSearch && matchesCapabilities && matchesContext;
+  });
+  const availableModelCount = modelCatalog.filter((model) => model.available).length;
+  const reachableGatewayCount = modelGateways.filter((gateway) => gateway.reachable).length;
 
   function chooseSearchItem(item: SearchItem) {
     if (item.run) openRun(item.run);
@@ -259,8 +296,8 @@ function App() {
               <SidebarLeaf label="Personal space" active />
             </SidebarAccordion>
             <SidebarAccordion icon={<Cpu size={15} />} title="Models" expanded={expanded.models} onToggle={() => toggleSection("models")} collapsed={sidebarCollapsed}>
-              <SidebarLeaf label="Model routing" detail={gatewayReady ? `${status?.gateway?.ready_models ?? 0} ready` : "Gateway offline"} onClick={() => goTo("settings")} />
-              <SidebarLeaf label="Gateway settings" onClick={() => goTo("settings")} />
+              <SidebarLeaf label="Model pool" detail={gatewayReady ? `${status?.gateway?.ready_models ?? 0} ready` : "Gateway offline"} onClick={() => goTo("models")} />
+              <SidebarLeaf label="Gateway connections" onClick={() => goTo("settings")} />
             </SidebarAccordion>
             <SidebarAccordion icon={<BookOpen size={15} />} title="Knowledge" expanded={expanded.knowledge} onToggle={() => toggleSection("knowledge")} collapsed={sidebarCollapsed} badge={pendingCount ? String(pendingCount) : undefined}>
               <SidebarLeaf label="Memory & imports" detail={pendingCount ? `${pendingCount} to review` : undefined} onClick={() => goTo("memory")} />
@@ -364,10 +401,59 @@ function App() {
           {imports.length > 0 && <div className="section-block"><div className="section-heading"><div><div className="eyebrow">SOURCE ARCHIVES</div><h2>Imported exports</h2></div></div><div className="history-list">{imports.map((item) => <div className="history-row static-row" key={item.id}><div className="history-icon"><Archive size={16} /></div><div className="history-copy"><strong>{item.filename}</strong><span>{item.conversation_count} conversations · {item.message_count} messages</span></div><span className="status-tag completed">Local</span></div>)}</div></div>}
         </section></div>}
 
+        {view === "models" && <div className="page-wrap"><section className="content-view">
+          <div className="page-heading"><div className="eyebrow">MODEL REGISTRY</div><h1>Model pool</h1><p>One catalogue across your connected gateways. FleedAI uses reported capabilities and provider metadata to route each worker.</p></div>
+          <div className="model-pool-stats">
+            <div className="stat-card"><span>Discovered</span><strong>{modelCatalog.length}</strong><small>Across all gateways</small></div>
+            <div className="stat-card"><span>Available</span><strong>{availableModelCount}</strong><small>Reported ready by gateways</small></div>
+            <div className="stat-card"><span>Connections</span><strong>{reachableGatewayCount}/{modelGateways.length}</strong><small>Reachable gateways</small></div>
+          </div>
+          <div className="model-pool-connections">
+            {modelGateways.map((gateway) => <div className="model-gateway-row" key={gateway.id}>
+              <span className={gateway.reachable ? "gateway-dot online" : "gateway-dot"} />
+              <div><strong>{gateway.name}</strong><small>{gateway.id} · {gateway.model_count} models</small></div>
+              <span className="model-gateway-state">{gateway.reachable ? "Connected" : gateway.error || "Offline"}</span>
+            </div>)}
+          </div>
+          <div className="model-pool-toolbar">
+            <input value={modelSearch} onChange={(event) => setModelSearch(event.target.value)} placeholder="Search models or providers..." aria-label="Search model catalogue" />
+            <div className="model-filter-group">
+              <button type="button" className={modelFilters.includes("vision") ? "active" : ""} onClick={() => setModelFilters((items) => items.includes("vision") ? items.filter((item) => item !== "vision") : [...items, "vision"])}>Vision</button>
+              <button type="button" className={modelFilters.includes("tools") ? "active" : ""} onClick={() => setModelFilters((items) => items.includes("tools") ? items.filter((item) => item !== "tools") : [...items, "tools"])}>Tools</button>
+              <select value={minimumContext} onChange={(event) => setMinimumContext(event.target.value)} aria-label="Minimum context length">
+                <option value="0">Any context</option>
+                <option value="32768">32K+</option>
+                <option value="131072">128K+</option>
+                <option value="1048576">1M+</option>
+              </select>
+            </div>
+          </div>
+          <div className="model-pool-results-head"><strong>{visibleModels.length} of {modelCatalog.length} shown models</strong><button type="button" onClick={() => { setModelFilters([]); setMinimumContext("0"); setModelSearch(""); }}>Clear filters</button></div>
+          {modelCatalogLoading ? <EmptyState title="Loading model catalogue" text="Discovering models across configured gateways." /> : visibleModels.length ? <div className="model-catalog-list">
+            {visibleModels.map((model) => <article className="model-catalog-card" key={model.id}>
+              <div className="model-catalog-main">
+                <div><strong>{model.name}</strong><small>{model.provider} · {model.gateway_name}</small></div>
+                <span className={model.available ? "model-status available" : "model-status unavailable"}>{model.available ? "Available" : model.execution_status}</span>
+              </div>
+              <div className="model-catalog-meta">
+                {model.context_length ? <span>{formatContext(model.context_length)} context</span> : <span>Context unknown</span>}
+                {model.capabilities.map((capability) => <span key={capability}>{capability}</span>)}
+                {model.reliability_score !== undefined && <span>Reliability {formatScore(model.reliability_score)}</span>}
+                {model.speed_score !== undefined && <span>Speed {formatScore(model.speed_score)}</span>}
+                {model.intelligence_score !== undefined && <span>Intelligence {formatScore(model.intelligence_score)}</span>}
+                {model.score !== undefined && <span>Score {formatScore(model.score)}</span>}
+                {model.limits !== undefined && <span>Limits {formatModelMeta(model.limits)}</span>}
+                {model.pricing !== undefined && <span>Pricing {formatModelMeta(model.pricing)}</span>}
+              </div>
+              <div className="model-catalog-id">{model.id}</div>
+            </article>)}
+          </div> : <EmptyState title="No models match these filters" text="Change the search or capability filters to see more models." />}
+        </section></div>}
+
         {view === "settings" && <div className="page-wrap"><section className="content-view">
           <div className="page-heading"><div className="eyebrow">CONFIGURATION</div><h1>Settings</h1><p>This app runs on your machine. Model providers are reached only through the gateway you configure.</p></div>
           <div className="settings-grid">
-            <div className="settings-card"><div className="settings-card-head"><div className="info-icon"><Network size={16} /></div><div><h3>Model gateway</h3><span>{gatewayReady ? "Connected to a local-compatible endpoint" : "Not configured yet"}</span></div><span className={`connection-pill ${gatewayReady ? "online" : "offline"}`}><i />{gatewayReady ? "Online" : "Offline"}</span></div><div className="settings-details"><div><span>Base URL</span><code>{status?.gateway?.configured ? "Configured in .env" : "http://host.docker.internal:3001/v1"}</code></div><div><span>Ready models</span><strong>{status?.gateway?.ready_models ?? 0}</strong></div><div><span>API key</span><strong>Stored in .env, not the browser</strong></div></div><p className="settings-help">Set <code>FLEEDAI_GATEWAY_API_KEY</code> in the root <code>.env</code> file to the unified key from your local gateway. Never put provider keys in this app.</p></div>
+            <div className="settings-card"><div className="settings-card-head"><div className="info-icon"><Network size={16} /></div><div><h3>Model gateways</h3><span>{reachableGatewayCount} of {modelGateways.length} reachable from the model pool</span></div><span className={`connection-pill ${gatewayReady ? "online" : "offline"}`}><i />{gatewayReady ? "Online" : "Offline"}</span></div><div className="settings-details"><div><span>Connections</span><strong>{status?.gateway?.gateways?.length ?? 0}</strong></div><div><span>Ready models</span><strong>{status?.gateway?.ready_models ?? 0}</strong></div><div><span>Credentials</span><strong>Server-side environment only</strong></div></div><div className="gateway-settings-list">{(status?.gateway?.gateways || []).map((gateway: GatewayStatus) => <div className="gateway-settings-row" key={gateway.id}><span className={gateway.reachable ? "gateway-dot online" : "gateway-dot"} /><span>{gateway.name}</span><small>{gateway.reachable ? gateway.model_count + " models" : gateway.error || "Offline"}</small></div>)}</div><p className="settings-help">Configure multiple OpenAI-compatible endpoints with <code>FLEEDAI_GATEWAYS_JSON</code> in the root <code>.env</code>. Keep each provider credential in its own environment variable; keys are never sent to the browser.</p></div>
             <div className="settings-card"><div className="settings-card-head"><div className="info-icon"><Search size={16} /></div><div><h3>Web search</h3><span>{searchConfigured ? "SearXNG endpoint configured" : "Optional connector"}</span></div><span className={`connection-pill ${searchConfigured ? "online" : "offline"}`}><i />{searchConfigured ? "Configured" : "Off"}</span></div><p className="settings-help">Set <code>FLEEDAI_SEARXNG_URL</code> to an existing SearXNG base URL in <code>.env</code>. The Web search composer control becomes available when this connector is configured.</p></div>
             <div className="settings-card"><div className="settings-card-head"><div className="info-icon"><LockKeyhole size={16} /></div><div><h3>Privacy boundaries</h3><span>Current safeguards</span></div><ShieldCheck className="verified-icon" size={17} /></div><ul className="privacy-list"><li><CheckCircle2 size={14} /> Bound to 127.0.0.1 only</li><li><CheckCircle2 size={14} /> Original export never enters prompts</li><li><CheckCircle2 size={14} /> Pending memories are local-only</li><li><CheckCircle2 size={14} /> External memory requires explicit approval and task opt-in</li></ul></div>
             <div className="settings-card"><div className="settings-card-head"><div className="info-icon"><Database size={16} /></div><div><h3>Storage</h3><span>PostgreSQL + pgvector</span></div></div><p className="settings-help">Task runs, imported text and memory review state are stored in the local Docker volume. The vector extension is enabled; semantic embeddings are not generated until an embedding model and vector size are deliberately selected.</p></div>
@@ -410,6 +496,22 @@ function SidebarAccordion({ icon, title, expanded, onToggle, collapsed, badge, c
 
 function SidebarLeaf({ label, detail, active, muted, onClick }: { label: string; detail?: string; active?: boolean; muted?: boolean; onClick?: () => void }) {
   return <button className={`sidebar-leaf ${active ? "active" : ""} ${muted ? "muted" : ""}`} onClick={onClick} disabled={muted}><span>{label}</span>{detail && <small>{detail}</small>}</button>;
+}
+
+
+function formatContext(value: number) {
+  if (value >= 1_000_000) return (value / 1_000_000).toFixed(value % 1_000_000 === 0 ? 0 : 1) + "M";
+  if (value >= 1024) return Math.round(value / 1024) + "K";
+  return String(value);
+}
+
+function formatScore(value: number) {
+  return String(Math.round(value <= 1 ? value * 100 : value));
+}
+
+function formatModelMeta(value: Record<string, unknown> | string | number) {
+  const text = typeof value === "object" ? JSON.stringify(value) : String(value);
+  return text.length > 64 ? text.slice(0, 61) + "..." : text;
 }
 
 function strategyLabel(strategy: string) {
