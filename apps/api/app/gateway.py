@@ -147,6 +147,61 @@ async def list_ready_models() -> list[dict[str, Any]]:
     return [model for model in snapshot["data"] if model.get("available", True)]
 
 
+async def choose_model_routes(strategy: str, count: int) -> list[str]:
+    """Choose distinct model routes for parallel workers, preferring provider diversity."""
+    if count <= 0:
+        return []
+    connections = [item for item in _connections() if item.enabled and item.configured]
+    if not connections:
+        raise GatewayNotConfigured("No enabled model gateways are configured.")
+
+    # Let FreeLLMAPI use its own chain scoring and quota-aware provider fallback
+    # when it is the only active gateway.
+    if len(connections) == 1 and (
+        not settings.gateways_json.strip() or connections[0].id == "freellmapi"
+    ):
+        return ["auto:fast"] * count
+
+    snapshot = await get_model_registry()
+    ranked = rank_models(snapshot["data"], strategy=strategy)
+    selected: list[str] = []
+    selected_ids: set[str] = set()
+    selected_providers: set[str] = set()
+
+    # First pass: one model per known upstream provider. If a gateway does not
+    # expose upstream provider metadata, don't pretend its gateway name is one.
+    for record in ranked:
+        qualified_id = str(record["id"])
+        if qualified_id in selected_ids:
+            continue
+        provider_id = record.get("provider_id")
+        provider_name = str(record.get("provider") or "")
+        gateway_name = str(record.get("gateway_name") or "")
+        provider_key = str(provider_id) if provider_id else (
+            provider_name.casefold() if provider_name and provider_name.casefold() != gateway_name.casefold() else ""
+        )
+        if provider_key and provider_key in selected_providers:
+            continue
+        selected.append(qualified_id)
+        selected_ids.add(qualified_id)
+        if provider_key:
+            selected_providers.add(provider_key)
+        if len(selected) >= count:
+            return selected
+
+    # Second pass: fill remaining worker slots with distinct models, even when
+    # the upstream gateway only reports one aggregate provider name.
+    for record in ranked:
+        qualified_id = str(record["id"])
+        if qualified_id in selected_ids:
+            continue
+        selected.append(qualified_id)
+        selected_ids.add(qualified_id)
+        if len(selected) >= count:
+            break
+    return selected
+
+
 async def _post_completion(
     connection: GatewayConnection,
     model_id: str,
@@ -233,6 +288,7 @@ async def complete(
     system: str,
     user: str,
     max_tokens: int = 1800,
+    fallback_strategy: str | None = None,
 ) -> dict[str, Any]:
     connections = [item for item in _connections() if item.enabled and item.configured]
     if not connections:
@@ -242,7 +298,8 @@ async def complete(
 
     candidates: list[tuple[GatewayConnection, str, dict[str, Any] | None]] = []
     is_automatic = model.startswith("auto:")
-    strategy = model.split(":", 1)[1] if is_automatic else "balanced"
+    allow_fallback = is_automatic or bool(fallback_strategy)
+    strategy = fallback_strategy or (model.split(":", 1)[1] if is_automatic else "balanced")
 
     # Preserve FreeLLMAPI's own chain/ranker when it is the only configured
     # gateway. Its auto:* aliases know about its upstream provider quotas.
@@ -284,10 +341,23 @@ async def complete(
                 f"Model '{model}' was not found in the configured gateway registry. Use gateway_id::model_id to pin a specific route."
             )
 
-    if not is_automatic:
+    if fallback_strategy and not is_automatic:
+        snapshot = await get_model_registry()
+        preferred_id = candidates[0][2].get("id") if candidates and candidates[0][2] else model
+        by_id = {item.id: item for item in connections}
+        alternatives = rank_models(
+            [item for item in snapshot["data"] if item.get("id") != preferred_id],
+            strategy=strategy,
+        )
+        for record in alternatives:
+            connection = by_id.get(str(record.get("gateway_id")))
+            if connection:
+                candidates.append((connection, str(record["model_id"]), record))
+
+    if not allow_fallback:
         candidates = candidates[:1]
 
-    max_attempts = max(1, min(settings.gateway_fallback_attempts, 8)) if is_automatic else 1
+    max_attempts = max(1, min(settings.gateway_fallback_attempts, 8)) if allow_fallback else 1
     failures: list[str] = []
     for index, (connection, model_id, record) in enumerate(candidates[:max_attempts]):
         try:
@@ -296,7 +366,7 @@ async def complete(
             return result
         except GatewayError as error:
             failures.append(str(error))
-            if not is_automatic or (
+            if not allow_fallback or (
                 error.status_code is not None and error.status_code not in _RETRYABLE_STATUS_CODES
             ):
                 raise
