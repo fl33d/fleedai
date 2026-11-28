@@ -94,6 +94,11 @@ def load_gateway_connections(
         if parsed_url.username or parsed_url.password or parsed_url.query or parsed_url.fragment:
             raise GatewayConfigurationError(f"Gateway '{gateway_id}' base_url must not contain credentials, a query, or a fragment.")
 
+        if "api_key" in item:
+            raise GatewayConfigurationError(
+                f"Gateway '{gateway_id}' must reference an api_key_env variable; credentials cannot be embedded in gateway JSON."
+            )
+
         api_key_env = item.get("api_key_env")
         if api_key_env is not None:
             api_key_env = str(api_key_env).strip()
