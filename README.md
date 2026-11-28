@@ -64,63 +64,55 @@ No need to change system Python or install a model locally for the first run. Th
 
 ## First setup
 
-Run commands from your existing local repository folder. The current workspace from the earlier scaffold is `~/Roadmap/FleedAI`; it can stay named that locally while the GitHub repository is `fleedai`.
+The public source repository is [fl33d/fleedai](https://github.com/fl33d/fleedai). Clone it into your preferred workspace:
 
-1. Copy this starter's files into the existing repository. Back up the short scaffold README before replacing it:
+~~~fish
+mkdir -p ~/Roadmap
+cd ~/Roadmap
+git clone https://github.com/fl33d/fleedai.git FleedAI
+cd FleedAI
+~~~
 
-```fish
-cd ~/Roadmap/FleedAI
-cp README.md README.initial-scaffold.md
-```
+Create the private data directories and environment file:
 
-2. Extract the starter archive into that directory (adjust the download filename if your browser names it differently):
-
-```fish
-unzip -o ~/Downloads/FleedAI-starter.zip -d /tmp/fleedai-starter
-cp -a /tmp/fleedai-starter/fleedai/. ~/Roadmap/FleedAI/
-```
-
-3. Create the private folders and environment file:
-
-```fish
+~~~fish
 mkdir -p private/import/exports private/memory private/backups
 chmod 700 private private/import private/import/exports private/memory private/backups
 cp .env.example .env
 chmod 600 .env
-```
+~~~
 
-4. Generate a random database password and write it into `.env`. This uses OpenSSL and does not require a paid service:
+Generate a database password locally:
 
-```fish
+~~~fish
 set dbpass (openssl rand -hex 32)
-sed -i "s/replace-with-a-long-random-hex-value/$dbpass/" .env
-```
+sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$dbpass|" .env
+set -e dbpass
+~~~
 
-5. Match the container's private-folder ownership to your Linux user:
+Check your user and group IDs:
 
-```fish
+~~~fish
 id -u
 id -g
-```
+~~~
 
-Put those two numbers into `FLEEDAI_UID` and `FLEEDAI_GID` in `.env` if they are not `1000`.
+Set FLEEDAI_UID and FLEEDAI_GID in .env to those values if they differ from the defaults.
 
-6. Create the shared gateway network once:
+Create the shared Docker network required by the API:
 
-```fish
+~~~fish
 docker network inspect fleedai-gateway >/dev/null 2>&1
 or docker network create fleedai-gateway
-```
+~~~
 
-7. Start the local foundation:
+Start the local foundation:
 
-```fish
+~~~fish
 docker compose up -d --build
-```
+~~~
 
-If FreeLLMAPI is running in a separate Compose project, attach its service to this same external network with the network alias freellmapi. Keep its host-published port on 127.0.0.1.
-
-Open **http://localhost:3000**. API health is available at **http://localhost:8000/health**.
+Open **http://localhost:3000**. API health is available at **http://localhost:8000/health**. The interface and database can run before any model gateway is connected; the model pool will show gateways as disconnected until configured.
 
 ## Connect model gateways
 
