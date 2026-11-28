@@ -142,3 +142,41 @@ def test_ranker_filters_unavailable_and_capabilities_and_uses_strategy_scores():
 
     assert [item["id"] for item in fast] == ["fast-model", "smart-model"]
     assert [item["id"] for item in smart_vision] == ["smart-model"]
+
+
+def test_ranker_can_require_minimum_context_and_normalises_fraction_scores():
+    models = [
+        {
+            "id": "short-context",
+            "available": True,
+            "context_length": 32768,
+            "capabilities": ["tools"],
+            "speed_score": 0.95,
+            "reliability_score": 0.90,
+            "intelligence_score": 0.85,
+        },
+        {
+            "id": "long-context",
+            "available": True,
+            "context_length": 131072,
+            "capabilities": ["tools"],
+            "speed_score": 95,
+            "reliability_score": 90,
+            "intelligence_score": 85,
+        },
+        {
+            "id": "unknown-context",
+            "available": True,
+            "context_length": None,
+            "capabilities": ["tools"],
+            "speed_score": 100,
+            "reliability_score": 100,
+            "intelligence_score": 100,
+        },
+    ]
+
+    ranked = rank_models(models, strategy="balanced", min_context_length=131072)
+
+    assert [item["id"] for item in ranked] == ["long-context"]
+    all_ranked = rank_models(models, strategy="balanced")
+    assert all_ranked[0]["id"] in {"short-context", "long-context"}
