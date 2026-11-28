@@ -63,6 +63,7 @@ function App() {
         api.status(), api.runs(), api.memories("pending"), api.imports(),
       ]);
       setStatus(nextStatus);
+      setModelGateways(nextStatus.gateway?.gateways || []);
       setRuns(nextRuns.data);
       setMemories(nextMemories.data);
       setImports(nextImports.data);
