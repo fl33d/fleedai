@@ -178,5 +178,8 @@ def test_ranker_can_require_minimum_context_and_normalises_fraction_scores():
     ranked = rank_models(models, strategy="balanced", min_context_length=131072)
 
     assert [item["id"] for item in ranked] == ["long-context"]
+    comparable_scores = rank_models(models[:2], strategy="balanced")
+    assert [item["id"] for item in comparable_scores] == ["short-context", "long-context"]
+
     all_ranked = rank_models(models, strategy="balanced")
-    assert all_ranked[0]["id"] in {"short-context", "long-context"}
+    assert {item["id"] for item in all_ranked} == {"short-context", "long-context", "unknown-context"}
