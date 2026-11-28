@@ -1,60 +1,126 @@
-# FleedAI architecture notes
+# FleedAI architecture
 
-## Main boundary
+## Product boundary
 
-FleedAI never treats model providers as the application brain. It calls an OpenAI-compatible gateway for inference and owns the workflow above it.
+FleedAI is the orchestration platform. Model providers and gateways are replaceable inference backends; no single model vendor is the application brain.
+
+Browser -> React UI -> FastAPI
+                         |
+                         +-- PostgreSQL / private local data
+                         +-- Search connector (optional)
+                         +-- Model registry and router
+                               +-- FreeLLMAPI -> upstream provider pool
+                               +-- OpenRouter -> upstream provider pool
+                               +-- Other OpenAI-compatible gateways
+
+The first adapter protocol is OpenAI-compatible chat completions. This is a wire format, not a dependency on OpenAI as a provider. Native APIs with different protocols require dedicated adapters.
+
+## Gateway connections
+
+The legacy single-gateway settings remain supported:
+
+- FLEEDAI_GATEWAY_BASE_URL
+- FLEEDAI_GATEWAY_API_KEY
+
+When FLEEDAI_GATEWAYS_JSON is non-empty, it defines the active named gateway connections instead. Every entry has an identifier, display name, base URL, enabled flag, and optional API-key environment-variable reference. Credentials are never embedded in gateway JSON. API-key environment-variable names must use the FLEEDAI_ prefix.
+
+Example JSON:
+
+[
+  {
+    "id": "freellmapi",
+    "name": "FreeLLMAPI",
+    "base_url": "http://freellmapi:3001/v1",
+    "api_key_env": "FLEEDAI_GATEWAY_API_KEY",
+    "enabled": true,
+    "models_params": {"execution_status": "ready"}
+  },
+  {
+    "id": "openrouter",
+    "name": "OpenRouter",
+    "base_url": "https://openrouter.ai/api/v1",
+    "api_key_env": "FLEEDAI_OPENROUTER_API_KEY",
+    "enabled": true
+  }
+]
+
+The optional models_params object carries gateway-specific query parameters for model discovery. It is used for FreeLLMAPI's ready-only model list; other compatible endpoints use their ordinary /models response.
+
+## Unified model registry
+
+The registry fetches each enabled and configured gateway's /models endpoint concurrently. One unavailable gateway does not hide models from the others.
+
+Each model receives a qualified ID:
+
+gateway_id::upstream_model_id
+
+The registry normalises fields when the upstream catalogue supplies them:
+
+- Gateway and upstream provider identity
+- Availability / execution status
+- Context length
+- Vision, tool-calling and JSON-output capabilities
+- Reliability, speed and intelligence scores
+- Rate-limit and pricing metadata when published by the endpoint
+
+Missing metadata remains unknown. FleedAI does not invent benchmark scores, context lengths, pricing or quota allowances. Registry results are cached briefly to avoid querying every gateway for every worker request.
+
+## Routing and fallback
+
+Strategy ranking uses only reported metrics and renormalises weights when some metrics are missing:
+
+| Strategy | Main preference |
+|---|---|
+| Fast | Speed, then reliability |
+| Balanced | Reliability and intelligence, with speed considered |
+| Smart | Intelligence, then reliability |
+| Reliable | Reliability first |
+
+Required capabilities can be used as eligibility filters. Parallel workers receive distinct model routes, preferring distinct upstream providers when that identity is available; if a gateway does not expose upstream provider metadata, FleedAI still chooses distinct model IDs.
+
+When FreeLLMAPI is the only configured connection, FleedAI preserves its native auto-prefixed strategy aliases so its internal chain ranking and provider quota handling remain active. With multiple gateways, FleedAI ranks models from the combined catalogue and routes to the selected gateway/model pair.
+
+Automatic routes have a bounded fallback count (FLEEDAI_GATEWAY_FALLBACK_ATTEMPTS, default 3, maximum 8). Retryable failures include rate limits and temporary upstream/service errors. Explicit model pins do not silently change models unless the caller explicitly enables a fallback strategy.
+
+A model marked ready is not guaranteed to accept a request: provider quotas are shared, rate limits can change, and some upstream model workers may be offline. Fallback is not quota evasion and does not retry indefinitely.
 
 ## Worker graph
 
-```text
 START
-  ↓
+  |
+  v
 Coordinator / planner
-  ├── quick ───────────────────────────┐
-  └── normal / deep                    │
-        ↓                              │
-   independent worker calls (parallel) │
-        ├── researcher (when assigned) │
-        ├── analyst (when assigned)    │
-        └── builder (when assigned)    │
-        ↓                              │
-   deep only: critic (one pass)        │
-        ↓                              │
-        └──────────────────────────────┤
-                                       ↓
-                                  Synthesiser
-                                       ↓
-                                      END
-```
+  +-- quick -> synthesiser
+  +-- normal / deep
+        |
+        v
+      independent worker calls (parallel)
+        +-- researcher
+        +-- analyst
+        +-- builder
+        |
+        v
+      deep only: critic (one pass)
+        |
+        v
+      Synthesiser
+        |
+        v
+       END
 
 The graph is finite. A critic can identify gaps and recommend corrections; it cannot recursively create more agents or start an unbounded revision cycle. Each worker receives the original task, its own assignment and only selected approved context. The raw ChatGPT export is not a graph input.
-
-## Model routing
-
-The first adapter uses the OpenAI Python SDK against `FLEEDAI_GATEWAY_BASE_URL`. The role model strings use gateway strategies such as `auto:fast`, `auto:balanced`, and `auto:smart`; they can be changed without coupling LangGraph to one provider SDK.
-
-- Coordinator: `auto:smart` (small structured plan)
-- Researcher: `auto:fast`
-- Analyst: `auto:balanced`
-- Builder: `auto:fast`
-- Critic: `auto:reliable`
-- Final synthesiser: selected run strategy (normally `auto:smart`)
-
-Set `FLEEDAI_PLANNER_MODEL`, `FLEEDAI_RESEARCHER_MODEL`, `FLEEDAI_ANALYST_MODEL`, `FLEEDAI_BUILDER_MODEL`, `FLEEDAI_CRITIC_MODEL` and `FLEEDAI_SYNTHESIS_MODEL` in `.env` to pin roles to exact model IDs. Without exact IDs, two role strategies can still select the same provider model; distinct task roles do not automatically guarantee distinct model families.
-
-FreeLLMAPI's `auto:*` strings are gateway-specific. If another gateway is configured, use its model IDs or update the adapter mapping.
 
 ## Data separation
 
 - Conversation source data: retained in the original ZIP and local database.
 - Memory candidates: pending and local-only.
 - Model-approved memories: require explicit approval and per-run inclusion.
-- Provider inference: only receives the task and the selected approved memory; never receives the raw archive.
+- Provider inference: receives only the task and selected approved memory; never the raw archive.
 
-The importer uses deterministic rules only. Candidate generation is intentionally conservative and is not a claim that it has understood every conversation.
+Provider credentials remain in environment variables / the gateway's own secure credential store. They are not returned by the registry API or sent to the browser.
 
-## Persistence
+## Persistence and lifecycle
 
-PostgreSQL is used for imports, conversations, messages, memories and run records. `pgvector` is enabled but embeddings are not generated yet; embedding model choice and vector dimensionality must be explicit before enabling vector search.
+PostgreSQL is used for imports, conversations, messages, memories and run records. pgvector is enabled but embeddings are not generated yet; embedding model choice and vector dimensionality must be explicit before enabling vector search.
 
 The initial graph execution is synchronous from the API request and is stored on completion. Long-running background jobs, live event streaming and LangGraph checkpoint persistence are future work.
