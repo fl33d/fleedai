@@ -164,7 +164,7 @@ def build_workflow():
             for query in assignment.get("search_queries", [])[:3]:
                 found = await search_web(query, limit=4)
                 for source in found:
-                    source["id"] = f"S{index}-{len(sources) + 1}"
+                    source["id"] = f"S{index + 1}-{len(sources) + 1}"
                     sources.append(source)
             source_block = ""
             if sources:
