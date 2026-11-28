@@ -1,8 +1,16 @@
-# FleedAI
+# fleedai
 
 **A private, local-first multi-model AI platform.** One interface; multiple independent workers; one controlled orchestration layer.
 
-FleedAI is designed to plan a task, assign separate pieces of work to suitable models, compare their contributions, optionally critique the result, and synthesise a final answer. It does not send your whole conversation archive to every model.
+fleedai is designed to plan a task, assign separate pieces of work to suitable models, compare their contributions, optionally critique the result, and synthesise a final answer. It does not send your whole conversation archive to every model.
+
+## Languages and technologies
+
+- **Python** — FastAPI backend, orchestration, import pipeline and data access.
+- **TypeScript** — React frontend components and application logic.
+- **CSS** — frontend styling.
+- **HTML** — frontend document shell.
+- **YAML** — Docker Compose configuration.
 
 ## Current build status
 
@@ -47,9 +55,9 @@ React UI ── /api ──► FastAPI (127.0.0.1:8000)
 **Responsibilities are separate:**
 
 - **FreeLLMAPI** is an optional model gateway. It manages provider adapters, model routing, key storage, quota-aware fallback and its own Fusion mode.
-- **FleedAI** is the orchestration and memory application. It owns task planning, independent worker assignments, bounded critique, synthesis, project context and approval rules.
+- **fleedai** is the orchestration and memory application. It owns task planning, independent worker assignments, bounded critique, synthesis, project context and approval rules.
 
-FleedAI talks to any OpenAI-compatible gateway. FreeLLMAPI is the initial adapter target, not a hard dependency. It can be replaced later without rewriting the orchestration layer.
+fleedai talks to any OpenAI-compatible gateway. FreeLLMAPI is the initial adapter target, not a hard dependency. It can be replaced later without rewriting the orchestration layer.
 
 ## Local prerequisites
 
@@ -74,7 +82,7 @@ cp README.md README.initial-scaffold.md
 2. Extract the starter archive into that directory (adjust the download filename if your browser names it differently):
 
 ```fish
-unzip -o ~/Downloads/FleedAI-starter.zip -d /tmp/fleedai-starter
+unzip -o ~/Downloads/fleedai-starter.zip -d /tmp/fleedai-starter
 cp -a /tmp/fleedai-starter/fleedai/. ~/Roadmap/AI-Platform/
 ```
 
@@ -117,29 +125,29 @@ FreeLLMAPI is not installed or started by this Compose file. Keep it as its own 
 
 After FreeLLMAPI is installed locally, create its unified API key in its own dashboard. Put that key in `.env` as `FLEEDAI_GATEWAY_API_KEY`.
 
-**Docker networking detail:** `host.docker.internal` points to the Docker host gateway, not the host's loopback interface. FreeLLMAPI's default `127.0.0.1` port binding therefore will not normally be reachable from the FleedAI API container. On a standard Linux Docker bridge, inspect the bridge address with `ip -brief address show docker0`. If you later connect the gateway, bind its port only to that Docker bridge IP by setting `HOST_BIND` in FreeLLMAPI's own `.env` to the address shown (often `172.17.0.1`), then keep FleedAI's `FLEEDAI_GATEWAY_BASE_URL` at `http://host.docker.internal:3001/v1`. Do not use `0.0.0.0` just to make this work; that can expose the gateway on every network interface. Re-check your firewall and actual bridge address before enabling the connection.
+**Docker networking detail:** `host.docker.internal` points to the Docker host gateway, not the host's loopback interface. FreeLLMAPI's default `127.0.0.1` port binding therefore will not normally be reachable from the fleedai API container. On a standard Linux Docker bridge, inspect the bridge address with `ip -brief address show docker0`. If you later connect the gateway, bind its port only to that Docker bridge IP by setting `HOST_BIND` in FreeLLMAPI's own `.env` to the address shown (often `172.17.0.1`), then keep fleedai's `FLEEDAI_GATEWAY_BASE_URL` at `http://host.docker.internal:3001/v1`. Do not use `0.0.0.0` just to make this work; that can expose the gateway on every network interface. Re-check your firewall and actual bridge address before enabling the connection.
 
 Do not create or use third-party model-provider accounts unless you meet that provider's age and eligibility requirements and its current terms permit your intended use. Never evade free-tier limits or account restrictions. The gateway is deliberately optional; this first build can be started and inspected before any model provider is connected.
 
-Restart only the FleedAI API after changing the key:
+Restart only the fleedai API after changing the key:
 
 ```fish
 docker compose up -d --force-recreate api
 ```
 
-Never paste provider keys into chat or source files. Keep FreeLLMAPI's own provider credentials in its encrypted local database; FleedAI only needs its local unified gateway key.
+Never paste provider keys into chat or source files. Keep FreeLLMAPI's own provider credentials in its encrypted local database; fleedai only needs its local unified gateway key.
 
 ## Search
 
-If you already have SearXNG running on the host, set `FLEEDAI_SEARXNG_URL` in `.env` to its host-reachable base URL (for example `http://host.docker.internal:8080`) and recreate the API container. FleedAI checks the SearXNG JSON search endpoint. If search is not configured, research workers will work only from the assigned task and model knowledge; the UI will show search as disconnected.
+If you already have SearXNG running on the host, set `FLEEDAI_SEARXNG_URL` in `.env` to its host-reachable base URL (for example `http://host.docker.internal:8080`) and recreate the API container. fleedai checks the SearXNG JSON search endpoint. If search is not configured, research workers will work only from the assigned task and model knowledge; the UI will show search as disconnected.
 
 ## Import your ChatGPT export
 
 When the export email arrives:
 
-1. Open FleedAI at `http://localhost:3000`.
+1. Open fleedai at `http://localhost:3000`.
 2. Go to **Memory** and choose the ChatGPT ZIP export.
-3. FleedAI saves the unchanged ZIP under `private/import/exports/`, indexes text conversations into PostgreSQL, and creates candidate memories for review.
+3. fleedai saves the unchanged ZIP under `private/import/exports/`, indexes text conversations into PostgreSQL, and creates candidate memories for review.
 4. Review each candidate. **Approve locally** keeps it on this machine. **Approve for model use** permits it to be sent to external models only when you also switch on “Include approved memory” for a task.
 
 The importer does not call an AI provider. It does not send the archive, conversations, or pending memory candidates out of the machine. It omits assistant messages marked as internal analysis and tool-directed messages when those markers are present in the export. A ZIP already imported is detected by SHA-256 and won't be duplicated.
@@ -166,7 +174,7 @@ A remote model provider receives the prompt and any explicitly included memory t
 - **Normal:** a coordinator plans distinct subtasks, up to two workers run in parallel, and a synthesiser combines their outputs.
 - **Deep:** up to three workers, one bounded critic pass, then a final synthesis. It does not loop indefinitely.
 
-Worker roles are separate model calls with task-specific context. FleedAI does not intentionally forward the entire chat history or raw export to each worker. By default it uses different gateway routing strategies per role, but those strategies may still select the same underlying provider model. Pin exact, distinct model IDs in `.env` when you need guaranteed model diversity. The current first build does not yet have live run streaming, persistent chat transcripts, project isolation, or resumable graph checkpoints; these are later milestones.
+Worker roles are separate model calls with task-specific context. fleedai does not intentionally forward the entire chat history or raw export to each worker. By default it uses different gateway routing strategies per role, but those strategies may still select the same underlying provider model. Pin exact, distinct model IDs in `.env` when you need guaranteed model diversity. The current first build does not yet have live run streaming, persistent chat transcripts, project isolation, or resumable graph checkpoints; these are later milestones.
 
 ## Development
 
@@ -193,7 +201,7 @@ The intended GitHub repository name is **`fl33d/fleedai`**. The repository did n
 git remote add origin https://github.com/fl33d/fleedai.git
 git add .
 git status
-git commit -m "Build FleedAI foundation"
+git commit -m "Build fleedai foundation"
 git push -u origin main
 ```
 
