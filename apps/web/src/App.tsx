@@ -225,6 +225,26 @@ function App() {
             </button>
           </div>
 
+          <div className="sidebar-section sidebar-primary-navigation" aria-label="Primary navigation">
+            {!sidebarCollapsed && <div className="sidebar-section-label">WORKSPACE</div>}
+            {viewItems.map((item) => {
+              const Icon = item.icon;
+              const active = view === item.id;
+              return <button
+                key={item.id}
+                type="button"
+                className={`sidebar-view-link ${active ? "active" : ""}`}
+                onClick={() => goTo(item.id)}
+                aria-current={active ? "page" : undefined}
+                title={item.label}
+              >
+                <span className="sidebar-view-icon"><Icon size={15} aria-hidden="true" /></span>
+                {!sidebarCollapsed && <span className="sidebar-view-label">{item.label}</span>}
+                <span className="sidebar-view-mark" aria-hidden="true" />
+              </button>;
+            })}
+          </div>
+
           <div className="sidebar-section sidebar-recents">
             <button className="accordion-trigger" aria-expanded={expanded.recents} onClick={() => toggleSection("recents")} title="Recents">
               <Clock3 className="collapsed-recents-icon" size={15} />
