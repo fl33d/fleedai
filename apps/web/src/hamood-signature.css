@@ -411,3 +411,15 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   height: 6px;
   translate: 0 0;
 }
+
+
+/* The footer is environment information, not a pretend user profile control. */
+.instance-row {
+  cursor: default;
+  border-top-color: rgba(247,247,248,.10);
+}
+.instance-row:hover { background: transparent; }
+.instance-row .profile-settings-icon { color: #9697a6; }
+.instance-row .profile-copy small { color: #858590; }
+.sidebar-runtime { margin-top: 2px; }
+.sidebar-runtime .sidebar-accordion-trigger { min-height: 36px; }
