@@ -261,6 +261,18 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   transition: opacity .18s ease, transform .36s cubic-bezier(.2,1.12,.32,1), clip-path .36s cubic-bezier(.22,.72,.2,1);
 }
 .sidebar-view-link.active .sidebar-view-mark { opacity: 1; }
+.sidebar-view-link[data-view="runs"].active .sidebar-view-mark {
+  transform: rotate(22.5deg);
+  clip-path: polygon(50% 0%,82% 15%,100% 50%,82% 85%,50% 100%,18% 85%,0% 50%,18% 15%);
+}
+.sidebar-view-link[data-view="memory"].active .sidebar-view-mark {
+  transform: rotate(45deg);
+  clip-path: polygon(50% 0%,88% 20%,88% 80%,50% 100%,12% 80%,12% 20%);
+}
+.sidebar-view-link[data-view="settings"].active .sidebar-view-mark {
+  transform: rotate(22.5deg);
+  clip-path: polygon(50% 0%,92% 25%,92% 75%,50% 100%,8% 75%,8% 25%);
+}
 .sidebar-view-link.active:hover .sidebar-view-mark {
   transform: rotate(45deg) scale(.9);
   clip-path: polygon(50% 5%,79% 21%,95% 50%,79% 79%,50% 95%,21% 79%,5% 50%,21% 21%);
