@@ -15,7 +15,7 @@ html, body, #root { background: var(--canvas); }
 body { color: var(--text); }
 .app-shell { background: #09090b; color: var(--text); }
 .sidebar {
-  background: rgba(13,13,16,.94);
+  background: rgba(13,13,16,.80);
   border-right-color: rgba(247,247,248,.10);
   box-shadow: inset -1px 0 rgba(255,255,255,.018);
 }
@@ -37,10 +37,10 @@ body { color: var(--text); }
 
 .main-area { background: #09090b; }
 .topbar {
-  background: rgba(9,9,11,.80);
+  background: rgba(9,9,11,.74);
   border-bottom-color: rgba(247,247,248,.10);
-  -webkit-backdrop-filter: blur(22px) saturate(1.25);
-  backdrop-filter: blur(22px) saturate(1.25);
+  -webkit-backdrop-filter: blur(30px) saturate(1.34) contrast(1.035);
+  backdrop-filter: blur(30px) saturate(1.34) contrast(1.035);
 }
 .topbar-context, .crumb-slash { color: #73737d; }
 .breadcrumb-current { color: #dedee2; }
@@ -200,4 +200,95 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 }
 @media (prefers-reduced-transparency: reduce) {
   .topbar, .chat-composer, .model-menu, .search-dialog { -webkit-backdrop-filter: none; backdrop-filter: none; background: #19191d; }
+}
+
+
+/* Direct, visible routes for the four actual FleedAI views. */
+.sidebar-primary-navigation { margin: 0 0 10px; }
+.sidebar-view-link {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  align-items: center;
+  gap: 11px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: #a6a6af;
+  background: transparent;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 520;
+  transition:
+    color .2s ease,
+    background .2s ease,
+    border-color .2s ease,
+    transform .28s cubic-bezier(.2,1.12,.32,1);
+}
+.sidebar-view-link:hover {
+  color: #f7f7f8;
+  background: rgba(247,247,248,.055);
+}
+.sidebar-view-link.active {
+  color: #f7f7f8;
+  background: linear-gradient(100deg,rgba(167,171,194,.13),rgba(167,171,194,.055));
+  border-color: rgba(167,171,194,.17);
+  box-shadow: inset 0 1px rgba(255,255,255,.025);
+}
+.sidebar-view-icon {
+  display: grid;
+  width: 17px;
+  height: 18px;
+  flex: 0 0 17px;
+  place-items: center;
+  color: #858592;
+  transition: color .2s ease, transform .32s cubic-bezier(.2,1.12,.32,1);
+}
+.sidebar-view-link.active .sidebar-view-icon { color: #d4d5e1; }
+.sidebar-view-label { flex: 1; min-width: 0; }
+.sidebar-view-mark {
+  position: absolute;
+  right: 11px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  translate: 0 -50%;
+  opacity: 0;
+  background: #a7abc2;
+  clip-path: polygon(50% 0%,61% 37%,100% 50%,61% 63%,50% 100%,39% 63%,0% 50%,39% 37%);
+  transition: opacity .18s ease, transform .36s cubic-bezier(.2,1.12,.32,1), clip-path .36s cubic-bezier(.22,.72,.2,1);
+}
+.sidebar-view-link.active .sidebar-view-mark { opacity: 1; }
+.sidebar-view-link.active:hover .sidebar-view-mark {
+  transform: rotate(45deg) scale(.9);
+  clip-path: polygon(50% 5%,79% 21%,95% 50%,79% 79%,50% 95%,21% 79%,5% 50%,21% 21%);
+}
+.sidebar-collapsed .sidebar-primary-navigation .sidebar-view-link {
+  justify-content: center;
+  padding-inline: 0;
+}
+.sidebar-collapsed .sidebar-view-label,
+.sidebar-collapsed .sidebar-view-mark { display: none; }
+.sidebar-collapsed .sidebar-view-icon { width: 100%; }
+.sidebar-primary-navigation .sidebar-view-link:focus-visible {
+  outline: 2px solid #a7abc2;
+  outline-offset: 2px;
+}
+
+@media (max-width: 760px) {
+  .sidebar-primary-navigation { margin-top: 3px; }
+  .sidebar-view-link { min-height: 42px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-view-link, .sidebar-view-mark, .sidebar-view-icon {
+    transition: none !important;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .sidebar, .topbar { background: #09090b; -webkit-backdrop-filter:none;backdrop-filter:none; }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .sidebar, .topbar, .chat-composer, .model-menu, .search-dialog { background: #111114; }
 }
