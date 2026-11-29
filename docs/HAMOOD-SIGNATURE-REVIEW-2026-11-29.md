@@ -61,3 +61,22 @@ Check gateway connected and disconnected states, zero/multiple models, empty and
 ## Change boundary
 
 This branch changes the visual layer and loads it after the existing stylesheet. It does not expose FleedAI publicly, change the task pipeline or create pretend observability endpoints. No production deployment is included.
+
+## Iteration cycle 2 — research-informed direction
+
+**New draft: Draft D — Operator's console.**
+
+The first signature layer changes the common shell, but does not yet prove that run history, memory, settings, empty/error states or the connected/disconnected gateway all belong to one coherent product.
+
+- Use a dark graphite canvas with a slim, collapsible rail for New chat, Run history, Memory & imports and Settings. The current task receives the most space.
+- The topbar displays only real state: gateway reachability, selected model/routing strategy, search and contextual navigation. Unknown is not healthy.
+- A run is a job record: stage chronology, worker outputs, optional critique/synthesis, source references, and an expandable error/detail view.
+- Use a single morphing star-state marker for the current active orchestration stage; completed/failed states also have textual labels and accessible status cues.
+- Keep the composer prominent but not enormous. Search and settings are keyboard accessible; worker details are inspectable without leaving the run.
+- Add operational charts only when the backend actually supplies those metrics. Do not create imitation request counters or CPU graphs.
+
+### Critique and required review
+
+Do not make the app look like Cloudflare's dashboard pixel-for-pixel. Borrow version chronology, logs, traces, event details, query controls and navigation clarity—not brand colours or made-up metrics. Verify gateway connected/offline/unconfigured states, zero/multiple models, successful/failed runs, pending/approved memory, import failure, and narrow/collapsed rail layouts.
+
+Reference synthesis: [Workers overview](https://developers.cloudflare.com/changelog/post/2025-10-06-new-worker-overview-page/), [versions and deployments](https://developers.cloudflare.com/workers/versions-and-deployments/), [Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/), [Observability UI updates](https://developers.cloudflare.com/changelog/post/2026-02-06-observability-ui-refresh/), [Query Builder](https://developers.cloudflare.com/workers/observability/query-builder/), [Raycast Settings](https://manual.raycast.com/settings), and [Apple HIG design principles](https://developer.apple.com/design/human-interface-guidelines/design-principles).
