@@ -377,3 +377,37 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .sidebar, .topbar, .chat-composer, .model-menu, .search-dialog { background: #111114; }
 }
+
+
+/* The same small marker becomes a related shape for each workspace mode. */
+.sidebar-view-link[data-view="chat"].active .sidebar-view-mark {
+  clip-path: polygon(50% 0%,61% 37%,100% 50%,61% 63%,50% 100%,39% 63%,0% 50%,39% 37%);
+}
+.sidebar-view-link[data-view="runs"].active .sidebar-view-mark {
+  transform: rotate(45deg);
+  clip-path: polygon(50% 0%,100% 50%,50% 100%,0% 50%);
+}
+.sidebar-view-link[data-view="memory"].active .sidebar-view-mark {
+  transform: rotate(30deg);
+  clip-path: polygon(50% 0%,92% 25%,92% 75%,50% 100%,8% 75%,8% 25%);
+}
+.sidebar-view-link[data-view="settings"].active .sidebar-view-mark {
+  transform: rotate(22.5deg);
+  clip-path: polygon(25% 0%,75% 0%,100% 25%,100% 75%,75% 100%,25% 100%,0% 75%,0% 25%);
+}
+.sidebar-view-link.active:hover .sidebar-view-mark {
+  transform: rotate(45deg) scale(.9);
+  clip-path: polygon(50% 5%,79% 21%,95% 50%,79% 79%,50% 95%,21% 79%,5% 50%,21% 21%);
+}
+.sidebar-collapsed .sidebar-primary-navigation .sidebar-view-link {
+  min-height: 42px;
+}
+.sidebar-collapsed .sidebar-primary-navigation .sidebar-view-mark {
+  display: block;
+  right: 6px;
+  top: auto;
+  bottom: 5px;
+  width: 6px;
+  height: 6px;
+  translate: 0 0;
+}
