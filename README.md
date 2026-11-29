@@ -25,7 +25,7 @@ This starter is the first implementation scaffold, not a finished production pla
 - Memory candidates stay local and are never passed to an external model unless explicitly approved for external use and selected for a task.
 - Docker Compose binds the app to loopback (`127.0.0.1`) only.
 
-Not included yet: user authentication, Tailscale/Cloudflare remote access, durable graph checkpoints, model-specific quotas dashboard, automatic memory embeddings, or production deployment. Do not expose this first build to the public internet.
+Not included yet: application-level user authentication, Tailscale access, durable graph checkpoints, a model-specific quotas dashboard, automatic memory embeddings, or a public production deployment. The current remote entry point is protected at the edge by Cloudflare Access; that does not replace application-level authentication. Do not create a public bypass or expose the local service ports directly.
 
 ## Architecture
 
@@ -193,21 +193,13 @@ npm run dev
 
 Set `VITE_API_BASE_URL=http://localhost:8000` in `apps/web/.env.local` when using the Vite development server.
 
-## GitHub and domains
+## GitHub and private access
 
-The intended GitHub repository name is **`fl33d/fleedai`**. The repository did not exist when this starter was prepared, so this bundle has not been pushed. Create it first (private is the sensible default for this personal instance), then add the remote and push your existing `main` branch:
+This project is maintained in the **`fl33d/fleedai`** repository. Keep `.env`, `private/`, exports, provider keys and database dumps out of Git.
 
-```fish
-git remote add origin https://github.com/fl33d/fleedai.git
-git add .
-git status
-git commit -m "Build fleedai foundation"
-git push -u origin main
-```
+**Private address:** [ai.fleed.app](https://ai.fleed.app/). The hostname is routed through the existing Cloudflare Tunnel and protected by Cloudflare Access. A request without an authorised Access session is redirected to the Access sign-in page. The application itself still binds to loopback on the host; the machine and its services must be running for the address to work.
 
-Review `git status` before committing. Never commit `.env`, `private/`, exports, provider keys or database dumps.
-
-Initial private-access target discussed: **`ai.fleed.online`**, with a later move to **`ai.fleed.app`**. Neither hostname is configured by this starter. First verify the local application, add authentication, and set up Tailscale access. Only then consider a Cloudflare Tunnel protected by Cloudflare Access. Do not expose ports 3000, 8000, 3001 or the database directly to the public internet.
+Cloudflare Access is the external access gate, not application-level user authentication. Keep its policy enabled, do not add a public bypass, and do not expose ports 3000, 8000, 3001 or the database directly to the internet. The private hostname is not a public demo or a promise of production readiness.
 
 ## Current limitations / next milestones
 
@@ -215,7 +207,7 @@ Initial private-access target discussed: **`ai.fleed.online`**, with a later mov
 2. Connect and verify the model gateway; test one provider at a time under its current terms and quotas.
 3. Add durable run/checkpoint storage and live progress events.
 4. Add projects, scoped memory retrieval and a proper source browser.
-5. Add authentication and private remote access using Tailscale first.
+5. Add application-level authentication and strengthen the private remote-access model.
 6. Add user-approved backups, restore testing and then any domain/tunnel setup.
 
-No deployments, public networking, paid services, automatic account creation, or quota workarounds are part of this first build.
+No public unauthenticated deployment, paid services, automatic account creation, or quota workarounds are part of this first build. The existing Access-protected hostname is only a private entry point.
