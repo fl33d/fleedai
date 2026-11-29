@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  Archive, ArrowDown, ArrowRight, BookOpen, Boxes, Check,
+  Archive, ArrowDown, ArrowRight, Check,
   CheckCircle2, ChevronDown, ChevronRight, Clock3, Cpu, Database,
-  FileUp, Fingerprint, Folder, Globe2, Layers3, LockKeyhole, Menu,
-  MessageSquare, MoreHorizontal, Network, Paperclip, PanelLeftClose,
+  FileUp, Fingerprint, Globe2, Layers3, LockKeyhole, Menu,
+  MessageSquare, Network, Paperclip, PanelLeftClose,
   PanelLeftOpen, Pin, Plus, RefreshCw, Search, Send, Settings2,
   ShieldCheck, Workflow, X,
 } from "lucide-react";
@@ -16,7 +16,7 @@ type Mode = "quick" | "normal" | "deep";
 type SearchItem = { label: string; meta: string; view?: View; run?: RunResult };
 
 const viewItems: Array<{ id: View; label: string; icon: typeof MessageSquare }> = [
-  { id: "chat", label: "New chat", icon: MessageSquare },
+  { id: "chat", label: "Chat", icon: MessageSquare },
   { id: "runs", label: "Run history", icon: Clock3 },
   { id: "memory", label: "Memory & imports", icon: Database },
   { id: "settings", label: "Settings", icon: Settings2 },
@@ -225,6 +225,28 @@ function App() {
             </button>
           </div>
 
+          <div className="sidebar-section sidebar-primary-navigation" aria-label="Primary navigation">
+            {!sidebarCollapsed && <div className="sidebar-section-label">WORKSPACE</div>}
+            {viewItems.map((item) => {
+              const Icon = item.icon;
+              const active = view === item.id;
+              return <button
+                key={item.id}
+                type="button"
+                className={`sidebar-view-link ${active ? "active" : ""}`}
+                data-view={item.id}
+                onClick={() => goTo(item.id)}
+                aria-current={active ? "page" : undefined}
+                title={item.label}
+              >
+                <span className="sidebar-view-icon"><Icon size={15} aria-hidden="true" /></span>
+                {!sidebarCollapsed && <span className="sidebar-view-label">{item.label}</span>}
+                {!sidebarCollapsed && item.id === "memory" && pendingCount > 0 && <span className="sidebar-count">{pendingCount}</span>}
+                <span className="sidebar-view-mark" aria-hidden="true" />
+              </button>;
+            })}
+          </div>
+
           <div className="sidebar-section sidebar-recents">
             <button className="accordion-trigger" aria-expanded={expanded.recents} onClick={() => toggleSection("recents")} title="Recents">
               <Clock3 className="collapsed-recents-icon" size={15} />
@@ -249,31 +271,24 @@ function App() {
           </div>
 
           {!sidebarCollapsed && <div className="sidebar-divider" />}
-          <div className="sidebar-section">
-            {!sidebarCollapsed && <div className="sidebar-section-label">WORKSPACE</div>}
-            <SidebarAccordion icon={<Folder size={15} />} title="Folders" expanded={expanded.folders} onToggle={() => toggleSection("folders")} collapsed={sidebarCollapsed}>
-              <SidebarLeaf label="No folders yet" muted />
-              <SidebarLeaf label="Create a folder" onClick={() => setNotice("Folder organisation is not connected yet.")} />
-            </SidebarAccordion>
-            <SidebarAccordion icon={<Boxes size={15} />} title="Workspaces" expanded={expanded.workspaces} onToggle={() => toggleSection("workspaces")} collapsed={sidebarCollapsed}>
-              <SidebarLeaf label="Personal space" active />
-            </SidebarAccordion>
-            <SidebarAccordion icon={<Cpu size={15} />} title="Models" expanded={expanded.models} onToggle={() => toggleSection("models")} collapsed={sidebarCollapsed}>
-              <SidebarLeaf label="Model routing" detail={gatewayReady ? `${status?.gateway?.ready_models ?? 0} ready` : "Gateway offline"} onClick={() => goTo("settings")} />
-              <SidebarLeaf label="Gateway settings" onClick={() => goTo("settings")} />
-            </SidebarAccordion>
-            <SidebarAccordion icon={<BookOpen size={15} />} title="Knowledge" expanded={expanded.knowledge} onToggle={() => toggleSection("knowledge")} collapsed={sidebarCollapsed} badge={pendingCount ? String(pendingCount) : undefined}>
-              <SidebarLeaf label="Memory & imports" detail={pendingCount ? `${pendingCount} to review` : undefined} onClick={() => goTo("memory")} />
-              <SidebarLeaf label="Source archives" onClick={() => goTo("memory")} />
+          <div className="sidebar-section sidebar-runtime">
+            {!sidebarCollapsed && <div className="sidebar-section-label">RUNTIME</div>}
+            <SidebarAccordion icon={<Cpu size={15} />} title="Model gateway"
+              expanded={expanded.models} onToggle={() => toggleSection("models")}
+              collapsed={sidebarCollapsed} badge={gatewayReady ? String(status?.gateway?.ready_models ?? 0) : "off"}>
+              <SidebarLeaf
+                label={gatewayReady ? "Gateway online" : "Gateway offline"}
+                detail={gatewayReady ? `${status?.gateway?.ready_models ?? 0} models ready` : "Check connection settings"}
+                onClick={() => goTo("settings")}
+              />
             </SidebarAccordion>
           </div>
 
           <div className="sidebar-bottom">
-            <button className={`profile-row ${sidebarCollapsed ? "profile-row-compact" : ""}`} onClick={() => goTo("settings")} title="Settings">
-              <Settings2 className="profile-settings-icon" size={16} />
-              {!sidebarCollapsed && <span className="profile-copy"><strong>Personal space</strong><small>Local instance</small></span>}
-              {!sidebarCollapsed && <MoreHorizontal size={16} />}
-            </button>
+            <div className={`profile-row instance-row ${sidebarCollapsed ? "profile-row-compact" : ""}`} aria-label="Local FleedAI instance">
+              <ShieldCheck className="profile-settings-icon" size={16} />
+              {!sidebarCollapsed && <span className="profile-copy"><strong>Local instance</strong><small>Private workspace</small></span>}
+            </div>
           </div>
         </div>
       </aside>

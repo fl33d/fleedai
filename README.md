@@ -211,3 +211,7 @@ Cloudflare Access is the external access gate, not application-level user authen
 6. Add user-approved backups, restore testing and then any domain/tunnel setup.
 
 No public unauthenticated deployment, paid services, automatic account creation, or quota workarounds are part of this first build. The existing Access-protected hostname is only a private entry point.
+
+## Interface design
+
+The current interface direction is the private **Operator** workbench. Its three design drafts and Cloudflare-inspired interaction principles are documented in [docs/HAMOOD-SIGNATURE-REVIEW-2026-11-29.md](docs/HAMOOD-SIGNATURE-REVIEW-2026-11-29.md). FleedAI remains local-first and Cloudflare Access protected; this visual branch does not expose it publicly.
