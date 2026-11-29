@@ -234,6 +234,7 @@ function App() {
                 key={item.id}
                 type="button"
                 className={`sidebar-view-link ${active ? "active" : ""}`}
+                data-view={item.id}
                 onClick={() => goTo(item.id)}
                 aria-current={active ? "page" : undefined}
                 title={item.label}
