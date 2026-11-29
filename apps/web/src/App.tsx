@@ -241,6 +241,7 @@ function App() {
               >
                 <span className="sidebar-view-icon"><Icon size={15} aria-hidden="true" /></span>
                 {!sidebarCollapsed && <span className="sidebar-view-label">{item.label}</span>}
+                {!sidebarCollapsed && item.id === "memory" && pendingCount > 0 && <span className="sidebar-count">{pendingCount}</span>}
                 <span className="sidebar-view-mark" aria-hidden="true" />
               </button>;
             })}
