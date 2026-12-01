@@ -1,0 +1,59 @@
+# FleedAI — UI polish overhaul
+
+**Date:** 1 December 2026  
+**Branch:** `design/ui-polish-overhaul-2026`  
+**Intended private host:** `code.fleed.app` (DNS, Tunnel and Access changes remain external)
+
+## Product direction
+
+FleedAI is a private, local-first multi-model workbench. Keep the task at the centre; keep navigation and controls quiet. This is not a clone of T3 Code, Claude, Raycast, Craft or Linear. Borrow interaction principles and visual restraint, not their branding or exact layouts.
+
+- **T3 Code:** a legible relationship between the current task, independent agent work and the final answer. FleedAI's existing bounded worker assignments are surfaced as inspectable team responses.
+- **macOS / Apple:** keyboard-first controls, calm hierarchy, careful spacing, clear focus, and restrained materials on navigation and controls.
+- **Craft / Linear / Raycast:** compact navigation, crisp typography, deliberate density, and low-noise surfaces.
+- **Hamood / Fleed:** graphite palette, cool slate accent, precise Lucide icons, no lettermark, no decorative sparkle iconography, and no emoji-based interface icons.
+
+## Interaction and truthfulness
+
+The backend currently runs a synchronous bounded workflow: coordinator, up to two normal-mode workers or three deep-mode workers, optional single critic pass, and a synthesiser. It stores the completed run and its worker contributions.
+
+It does **not** currently provide a persistent multi-turn thread, live token streaming, interactive side chats, or a live agent-to-agent group chat. This UI iteration makes the existing assignments, model labels, stage details and worker output easier to inspect. It does not simulate capabilities that the API has not implemented.
+
+No provider called Grok is hard-coded. Model availability is determined by the configured OpenAI-compatible gateway; any free model must be explicitly available in that gateway and used within its age, account and service terms.
+
+## Visual system
+
+- Canvas: `#09090b`; raised content surfaces: `#111114` / `#19191d`.
+- Main text: near-white; supporting copy: cool neutral grey; accent: muted slate `#aeb3ca`.
+- Use the system font stack for a native macOS feel; reserve monospace for code and technical values.
+- Use translucent material only for navigation, composer and floating menus. Keep reading surfaces opaque.
+- Remove the background grid and star-shaped active navigation motif. Use one quiet active rail and clear text labels.
+- Motion should clarify focus, opening and selection. Honour reduced-motion and reduced-transparency preferences.
+
+## Review council and release gates
+
+The review is split into six specialist lenses:
+
+1. **Product fit:** every control supports a real FleedAI task.
+2. **Visual craft:** type, spacing, alignment, colour, borders and material feel coherent.
+3. **Interaction quality:** state changes are obvious, reversible and consistent.
+4. **Platform fit:** desktop and mobile layouts are comfortable; keyboard navigation is preserved.
+5. **Accessibility:** readable contrast, focus visibility, reduced-motion and reduced-transparency fallbacks.
+6. **Engineering integrity:** no fake metrics, fake live states, dead controls, provider assumptions or privacy regressions.
+
+Required acceptance thresholds, not claimed scores:
+
+- Screenshot council: at least **9.0/10** on each agreed desktop and mobile capture.
+- UX council: at least **9.5/10** after exercising the main flows.
+
+Required screenshot set: 1440×900, 1280×800 and 390×844. Review empty chat, a completed run with multiple workers, expanded worker details, run history, memory review and settings.
+
+Required interaction checks: gateway checking/ready/unreachable/unconfigured/API-unavailable states; search on/off; successful/failed runs; long worker output; source links; critic output; memory opt-in; import failure; collapsed and mobile navigation; keyboard search; reduced motion and reduced transparency.
+
+**Release decision:** do not mark the council gates as passed until screenshots are captured from the actual running build and the interaction checklist is executed. This repository-only environment cannot verify those screenshots or a live Cloudflare preview.
+
+## Domain and deployment boundary
+
+The intended address is `code.fleed.app`. This pull request only updates the product's documented target. Cloudflare DNS, Tunnel routing and the Access application must be changed separately. Keep the existing Access protection active until the new hostname has been verified; do not publish a bypass or expose local service ports.
+
+No deployment, DNS change, provider-account setup or secret change is included.

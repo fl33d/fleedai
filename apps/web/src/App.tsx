@@ -3,7 +3,7 @@ import {
   Archive, ArrowDown, ArrowRight, Check,
   CheckCircle2, ChevronDown, ChevronRight, Clock3, Cpu, Database,
   FileUp, Fingerprint, Globe2, Layers3, LockKeyhole, Menu,
-  MessageSquare, Network, Paperclip, PanelLeftClose,
+  MessageSquare, Network, PanelLeftClose,
   PanelLeftOpen, Pin, Plus, RefreshCw, Search, Send, Settings2,
   ShieldCheck, Workflow, X,
 } from "lucide-react";
@@ -30,6 +30,7 @@ function App() {
   const [includeMemory, setIncludeMemory] = useState(false);
   const [searchRequested, setSearchRequested] = useState(false);
   const [status, setStatus] = useState<any>(null);
+  const [statusLoadFailed, setStatusLoadFailed] = useState(false);
   const [runs, setRuns] = useState<RunResult[]>([]);
   const [memories, setMemories] = useState<MemoryItem[]>([]);
   const [imports, setImports] = useState<any[]>([]);
@@ -47,6 +48,35 @@ function App() {
   const [pinned, setPinned] = useState<string[]>([]);
 
   const gatewayReady = Boolean(status?.gateway?.reachable);
+  const gatewayConfigured = Boolean(status?.gateway?.configured);
+  const gatewayChecking = status === null && !statusLoadFailed;
+  const gatewayStatus = gatewayChecking
+    ? "checking"
+    : statusLoadFailed
+      ? "unknown"
+      : gatewayReady
+        ? "online"
+        : gatewayConfigured
+          ? "offline"
+          : "unconfigured";
+  const gatewayLabel = gatewayChecking
+    ? "Checking"
+    : statusLoadFailed
+      ? "Status unavailable"
+      : gatewayReady
+        ? `${status?.gateway?.ready_models ?? 0} ready`
+        : gatewayConfigured
+          ? "Unreachable"
+          : "Not configured";
+  const gatewayDetail = gatewayChecking
+    ? "Checking the configured endpoint"
+    : statusLoadFailed
+      ? "Runtime status could not be loaded"
+      : gatewayReady
+        ? `${status?.gateway?.ready_models ?? 0} models ready`
+        : gatewayConfigured
+          ? "Configured, but not reachable"
+          : "No model gateway is configured";
   const searchConfigured = Boolean(status?.search?.configured);
   const pendingCount = memories.length;
 
@@ -56,11 +86,13 @@ function App() {
         api.status(), api.runs(), api.memories("pending"), api.imports(),
       ]);
       setStatus(nextStatus);
+      setStatusLoadFailed(false);
       setRuns(nextRuns.data);
       setMemories(nextMemories.data);
       setImports(nextImports.data);
       setError("");
     } catch (e) {
+      setStatusLoadFailed(true);
       setError(e instanceof Error ? e.message : "Could not connect to the local API");
     }
   }
@@ -206,7 +238,7 @@ function App() {
         <div className="sidebar-inner">
           <div className="brand-row">
             <button className="brand-lockup" onClick={newChat} aria-label="New chat home">
-              {!sidebarCollapsed && <span className="brand-word">fleedai</span>}
+              {!sidebarCollapsed && <span className="brand-word">FleedAI</span>}
             </button>
             <button className="icon-button sidebar-collapse" onClick={() => setSidebarCollapsed((value) => !value)} aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}>
               {sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
@@ -275,10 +307,10 @@ function App() {
             {!sidebarCollapsed && <div className="sidebar-section-label">RUNTIME</div>}
             <SidebarAccordion icon={<Cpu size={15} />} title="Model gateway"
               expanded={expanded.models} onToggle={() => toggleSection("models")}
-              collapsed={sidebarCollapsed} badge={gatewayReady ? String(status?.gateway?.ready_models ?? 0) : "off"}>
+              collapsed={sidebarCollapsed} badge={gatewayChecking ? "…" : statusLoadFailed ? "?" : gatewayReady ? String(status?.gateway?.ready_models ?? 0) : gatewayConfigured ? "!" : "off"}>
               <SidebarLeaf
-                label={gatewayReady ? "Gateway online" : "Gateway offline"}
-                detail={gatewayReady ? `${status?.gateway?.ready_models ?? 0} models ready` : "Check connection settings"}
+                label={gatewayChecking ? "Checking gateway" : statusLoadFailed ? "Status unavailable" : gatewayReady ? "Gateway online" : gatewayConfigured ? "Gateway unreachable" : "Gateway not configured"}
+                detail={gatewayDetail}
                 onClick={() => goTo("settings")}
               />
             </SidebarAccordion>
@@ -317,7 +349,7 @@ function App() {
             </div>
           </div>
           <div className="topbar-right">
-            <div className={`connection-pill ${gatewayReady ? "online" : "offline"}`}><i />{gatewayReady ? `${status.gateway.ready_models} ready` : "Gateway offline"}</div>
+            <div className={`connection-pill ${gatewayStatus}`} aria-live="polite"><i />{gatewayLabel}</div>
             <button className="icon-button refresh-button" onClick={() => void refresh()} title="Refresh status" aria-label="Refresh status"><RefreshCw size={15} /></button>
           </div>
         </header>
@@ -329,7 +361,8 @@ function App() {
           <section className={`chat-scroll ${currentRun ? "has-result" : ""}`}>
             <div className="chat-content">
               {!currentRun ? <div className="welcome-block">
-                <h1>What can we work on?</h1>
+                <h1>What are we working on?</h1>
+                <p className="welcome-description">One place to think through a task, split the work, and bring the answers together.</p>
                 <div className="starter-prompts">
                   <button onClick={() => setPrompt("Research this topic and give me a concise, sourced explanation: ")}><Search size={15} /><span><strong>Research something</strong><small>Explore a question with sources</small></span><ArrowRight size={14} /></button>
                   <button onClick={() => setPrompt("Help me plan this project, break it into milestones and identify risks: ")}><Workflow size={15} /><span><strong>Plan a project</strong><small>Turn an idea into clear steps</small></span><ArrowRight size={14} /></button>
@@ -347,7 +380,6 @@ function App() {
               <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void submitTask(); } }} placeholder="Message..." rows={2} aria-label="Message" />
               <div className="composer-toolbar">
                 <div className="composer-tools">
-                  <button type="button" className="tool-pill disabled-tool" disabled title="File attachments are not connected to task runs yet"><Paperclip size={14} /><span>Attach</span></button>
                   <button type="button" className={`tool-pill ${searchRequested ? "tool-pill-active" : ""} ${!searchConfigured ? "tool-pill-unavailable" : ""}`} onClick={() => searchConfigured ? setSearchRequested((value) => !value) : goTo("settings")} title={searchConfigured ? "Ask the coordinator to use configured web search" : "Configure SearXNG in settings first"}><Globe2 size={14} /><span>Web search</span>{searchConfigured && <span className="tool-state-dot" />}</button>
                   <label className={`tool-pill memory-pill ${includeMemory ? "tool-pill-active" : ""}`} title="Only reviewed memories approved for external model use are eligible"><Fingerprint size={14} /><span>Memory</span><input type="checkbox" checked={includeMemory} onChange={(event) => setIncludeMemory(event.target.checked)} /></label>
                 </div>
@@ -382,7 +414,7 @@ function App() {
         {view === "settings" && <div className="page-wrap"><section className="content-view">
           <div className="page-heading"><div className="eyebrow">CONFIGURATION</div><h1>Settings</h1><p>This app runs on your machine. Model providers are reached only through the gateway you configure.</p></div>
           <div className="settings-grid">
-            <div className="settings-card"><div className="settings-card-head"><div className="info-icon"><Network size={16} /></div><div><h3>Model gateway</h3><span>{gatewayReady ? "Connected to a local-compatible endpoint" : "Not configured yet"}</span></div><span className={`connection-pill ${gatewayReady ? "online" : "offline"}`}><i />{gatewayReady ? "Online" : "Offline"}</span></div><div className="settings-details"><div><span>Base URL</span><code>{status?.gateway?.configured ? "Configured in .env" : "http://host.docker.internal:3001/v1"}</code></div><div><span>Ready models</span><strong>{status?.gateway?.ready_models ?? 0}</strong></div><div><span>API key</span><strong>Stored in .env, not the browser</strong></div></div><p className="settings-help">Set <code>FLEEDAI_GATEWAY_API_KEY</code> in the root <code>.env</code> file to the unified key from your local gateway. Never put provider keys in this app.</p></div>
+            <div className="settings-card"><div className="settings-card-head"><div className="info-icon"><Network size={16} /></div><div><h3>Model gateway</h3><span>{gatewayDetail}</span></div><span className={`connection-pill ${gatewayStatus}`}><i />{gatewayLabel}</span></div><div className="settings-details"><div><span>Base URL</span><code>{status?.gateway?.configured ? "Configured in .env" : "http://host.docker.internal:3001/v1"}</code></div><div><span>Ready models</span><strong>{status?.gateway?.ready_models ?? 0}</strong></div><div><span>API key</span><strong>Stored in .env, not the browser</strong></div></div><p className="settings-help">Set <code>FLEEDAI_GATEWAY_API_KEY</code> in the root <code>.env</code> file to the unified key from your local gateway. Never put provider keys in this app.</p></div>
             <div className="settings-card"><div className="settings-card-head"><div className="info-icon"><Search size={16} /></div><div><h3>Web search</h3><span>{searchConfigured ? "SearXNG endpoint configured" : "Optional connector"}</span></div><span className={`connection-pill ${searchConfigured ? "online" : "offline"}`}><i />{searchConfigured ? "Configured" : "Off"}</span></div><p className="settings-help">Set <code>FLEEDAI_SEARXNG_URL</code> to an existing SearXNG base URL in <code>.env</code>. The Web search composer control becomes available when this connector is configured.</p></div>
             <div className="settings-card"><div className="settings-card-head"><div className="info-icon"><LockKeyhole size={16} /></div><div><h3>Privacy boundaries</h3><span>Current safeguards</span></div><ShieldCheck className="verified-icon" size={17} /></div><ul className="privacy-list"><li><CheckCircle2 size={14} /> Bound to 127.0.0.1 only</li><li><CheckCircle2 size={14} /> Original export never enters prompts</li><li><CheckCircle2 size={14} /> Pending memories are local-only</li><li><CheckCircle2 size={14} /> External memory requires explicit approval and task opt-in</li></ul></div>
             <div className="settings-card"><div className="settings-card-head"><div className="info-icon"><Database size={16} /></div><div><h3>Storage</h3><span>PostgreSQL + pgvector</span></div></div><p className="settings-help">Task runs, imported text and memory review state are stored in the local Docker volume. The vector extension is enabled; semantic embeddings are not generated until an embedding model and vector size are deliberately selected.</p></div>
@@ -447,8 +479,8 @@ function renderableMarkdown(value: string) {
 function RunPanel({ run }: { run: RunResult }) {
   return <section className="run-panel"><div className="run-panel-head"><div><div className="eyebrow">TASK RESULT · {run.mode.toUpperCase()}</div><h2>{run.status === "completed" ? "Completed" : "Task needs attention"}</h2></div><span className={`status-tag ${run.status}`}>{run.status}</span></div>
     {run.answer ? <div className="answer-body"><ReactMarkdown remarkPlugins={[remarkGfm]}>{renderableMarkdown(run.answer)}</ReactMarkdown></div> : <p className="run-error">{run.error || "No response was returned."}</p>}
-    {run.events?.length > 0 && <div className="event-strip">{run.events.map((event, index) => <span key={`${event.stage}-${index}`}><CheckCircle2 size={12} />{event.stage}</span>)}</div>}
-    {run.worker_results?.length > 0 && <div className="run-workers"><h3>Worker contributions</h3>{run.worker_results.map((worker, index) => <details key={`${worker.worker}-${index}`}><summary><span className="worker-dot" /><strong>{worker.worker}</strong><span>{worker.model || "Routed model"}</span><ChevronDown size={13} /></summary><p>{worker.output}</p></details>)}</div>}
+    {run.events?.length > 0 && <div className="event-strip" aria-label="Run stages">{run.events.map((event, index) => <span key={`${event.stage}-${index}`} className={`event-stage ${event.status}`} title={event.detail} aria-label={`${event.stage}: ${event.detail}`}><CheckCircle2 size={12} /><span>{event.stage}</span></span>)}</div>}
+    {run.worker_results?.length > 0 && <div className="run-workers"><div className="team-heading"><h3>Team responses</h3><span>{run.worker_results.length} assignments</span></div>{run.worker_results.map((worker, index) => <details key={`${worker.worker}-${index}`}><summary><span className="worker-dot" /><strong>{worker.worker}</strong><span className="worker-model">{worker.model || "Routed model"}</span><ChevronDown size={13} /></summary><div className="worker-response">{worker.assignment && <p className="worker-assignment">{worker.assignment}</p>}<div className="worker-output"><ReactMarkdown remarkPlugins={[remarkGfm]}>{renderableMarkdown(worker.output)}</ReactMarkdown></div></div></details>)}</div>}
     {run.sources?.length > 0 && <div className="run-sources"><h3>Sources</h3>{run.sources.map((source, index) => <a key={`${source.url}-${index}`} href={source.url} target="_blank" rel="noreferrer"><Globe2 size={12} />{source.title}<ArrowDown size={11} /></a>)}</div>}
     {run.critique && <details className="critic-details"><summary>Critic review <ChevronDown size={13} /></summary><p>{run.critique}</p></details>}
   </section>;
