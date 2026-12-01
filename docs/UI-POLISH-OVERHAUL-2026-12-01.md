@@ -19,7 +19,9 @@ The backend currently runs a synchronous bounded workflow: coordinator, up to tw
 
 It does **not** currently provide a persistent multi-turn thread, live token streaming, interactive side chats, or a live agent-to-agent group chat. This UI iteration makes the existing assignments, model labels, stage details and worker output easier to inspect. It does not simulate capabilities that the API has not implemented.
 
-No provider called Grok is hard-coded. Model availability is determined by the configured OpenAI-compatible gateway; any free model must be explicitly available in that gateway and used within its age, account and service terms.
+T3 Code is a free, open-source control plane, but its own documentation is explicit that users bring their agent subscriptions. The current T3 provider list includes **Grok Build**; that is an agent/harness integration, not a free Grok model entitlement. FleedAI currently speaks to an OpenAI-compatible model gateway, not directly to installed coding-agent harnesses or the Agent Client Protocol. Adding Grok Build as a genuine agent would require a dedicated backend adapter, session/event handling and permission model in a separate feature PR. Do not represent it as a model dropdown item or assume free inference. Any provider must be used within its own eligibility and service terms.
+
+The gateway's advertised model list remains the source of truth for models currently available to FleedAI. No provider called Grok is hard-coded into this UI pass.
 
 ## Visual system
 
@@ -55,5 +57,7 @@ Required interaction checks: gateway checking/ready/unreachable/unconfigured/API
 ## Domain and deployment boundary
 
 The intended address is `code.fleed.app`. This pull request only updates the product's documented target. Cloudflare DNS, Tunnel routing and the Access application must be changed separately. Keep the existing Access protection active until the new hostname has been verified; do not publish a bypass or expose local service ports.
+
+References: [T3 Code overview and supported agents](https://t3code.org/), [T3 Code FAQ and bring-your-own-subscription model](https://github.com/pingdotgg/t3code/blob/main/docs/user/faq.md), [Apple Human Interface Guidelines — Materials](https://developer.apple.com/design/human-interface-guidelines/materials), and [Apple Human Interface Guidelines — Dark Mode](https://developer.apple.com/design/human-interface-guidelines/dark-mode).
 
 No deployment, DNS change, provider-account setup or secret change is included.
