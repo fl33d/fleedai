@@ -5,6 +5,7 @@ import "./styles.css";
 import "./hamood-signature.css";
 import "./ui-polish.css";
 import "./t3-workspace.css";
+import "./dock-workspace.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
