@@ -16,9 +16,9 @@ type Mode = "quick" | "normal" | "deep";
 type SearchItem = { label: string; meta: string; view?: View; run?: RunResult };
 
 const viewItems: Array<{ id: View; label: string; icon: typeof MessageSquare }> = [
-  { id: "chat", label: "Chat", icon: MessageSquare },
-  { id: "runs", label: "Run history", icon: Clock3 },
-  { id: "memory", label: "Memory & imports", icon: Database },
+  { id: "chat", label: "Workbench", icon: MessageSquare },
+  { id: "runs", label: "All tasks", icon: Clock3 },
+  { id: "memory", label: "Knowledge", icon: Database },
   { id: "settings", label: "Settings", icon: Settings2 },
 ];
 
@@ -247,12 +247,12 @@ function App() {
           </div>
 
           <div className="sidebar-actions">
-            <button className="new-chat-button" onClick={newChat} title="New chat">
-              <Plus size={16} /><span>New chat</span>
+            <button className="new-chat-button" onClick={newChat} title="New task">
+              <Plus size={16} /><span>New task</span>
               {!sidebarCollapsed && <kbd>⌘ N</kbd>}
             </button>
             <button className="quick-search-button" onClick={() => { setSearchOpen(true); setQuery(""); }} title="Quick search">
-              <Search size={15} /><span>Quick search...</span>
+              <Search size={15} /><span>Search tasks...</span>
               {!sidebarCollapsed && <kbd>Ctrl K</kbd>}
             </button>
           </div>
@@ -282,7 +282,7 @@ function App() {
           <div className="sidebar-section sidebar-recents">
             <button className="accordion-trigger" aria-expanded={expanded.recents} onClick={() => toggleSection("recents")} title="Recents">
               <Clock3 className="collapsed-recents-icon" size={15} />
-              <span className="accordion-title">Recents</span>
+              <span className="accordion-title">Recent tasks</span>
               {!sidebarCollapsed && <ChevronRight className={`accordion-chevron ${expanded.recents ? "is-open" : ""}`} size={13} />}
             </button>
             {!sidebarCollapsed && <div className={`accordion-content ${expanded.recents ? "is-open" : ""}`}>
@@ -293,7 +293,7 @@ function App() {
                     {pinnedRuns.map((run) => <RecentRun key={run.id} run={run} pinned onOpen={() => openRun(run)} onPin={() => togglePinned(run)} />)}
                   </ul>
                 </>}
-                <div className="nested-label">RECENT CHATS</div>
+                <div className="nested-label">TASK HISTORY</div>
                 <ul className="chat-tree-list">
                   {recentRuns.map((run) => <RecentRun key={run.id} run={run} pinned={false} onOpen={() => openRun(run)} onPin={() => togglePinned(run)} />)}
                 </ul>
@@ -304,7 +304,7 @@ function App() {
 
           {!sidebarCollapsed && <div className="sidebar-divider" />}
           <div className="sidebar-section sidebar-runtime">
-            {!sidebarCollapsed && <div className="sidebar-section-label">RUNTIME</div>}
+            {!sidebarCollapsed && <div className="sidebar-section-label">CONNECTION</div>}
             <SidebarAccordion icon={<Cpu size={15} />} title="Model gateway"
               expanded={expanded.models} onToggle={() => toggleSection("models")}
               collapsed={sidebarCollapsed} badge={gatewayChecking ? "…" : statusLoadFailed ? "?" : gatewayReady ? String(status?.gateway?.ready_models ?? 0) : gatewayConfigured ? "!" : "off"}>
@@ -330,9 +330,13 @@ function App() {
           <div className="topbar-left">
             <button className="icon-button desktop-rail-toggle" onClick={() => setSidebarCollapsed((value) => !value)} aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}>{sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}</button>
             <button className="icon-button mobile-menu" onClick={() => { setSidebarCollapsed(false); setMobileNav(true); }} aria-label="Open menu"><Menu size={18} /></button>
-            <span className="topbar-context">{activeLabel.toUpperCase()}</span>
+            <div className="workspace-breadcrumb">
+              <span className="breadcrumb-root">FleedAI</span>
+              <ChevronRight size={13} />
+              <span className="breadcrumb-current">{currentRun ? currentRun.prompt : "New task"}</span>
+            </div>
           </div>
-          <div className="topbar-center">
+          <div className="topbar-right">
             <div className="model-select-wrap">
               <button className={`model-select ${modelMenuOpen ? "is-open" : ""}`} onClick={() => setModelMenuOpen((value) => !value)} aria-expanded={modelMenuOpen}>
                 <span className="model-select-copy"><strong>Model routing</strong><small>{strategyLabel(strategy)}</small></span>
@@ -347,8 +351,6 @@ function App() {
                 <div className="model-menu-footer">{gatewayReady ? `${status?.gateway?.ready_models ?? 0} models ready through gateway` : "Gateway is not connected"}</div>
               </div>}
             </div>
-          </div>
-          <div className="topbar-right">
             <div className={`connection-pill ${gatewayStatus}`} aria-live="polite"><i />{gatewayLabel}</div>
             <button className="icon-button refresh-button" onClick={() => void refresh()} title="Refresh status" aria-label="Refresh status"><RefreshCw size={15} /></button>
           </div>
@@ -361,12 +363,13 @@ function App() {
           <section className={`chat-scroll ${currentRun ? "has-result" : ""}`}>
             <div className="chat-content">
               {!currentRun ? <div className="welcome-block">
-                <h1>What are we working on?</h1>
-                <p className="welcome-description">One place to think through a task, split the work, and bring the answers together.</p>
-                <div className="starter-prompts">
-                  <button onClick={() => setPrompt("Research this topic and give me a concise, sourced explanation: ")}><Search size={15} /><span><strong>Research something</strong><small>Explore a question with sources</small></span><ArrowRight size={14} /></button>
-                  <button onClick={() => setPrompt("Help me plan this project, break it into milestones and identify risks: ")}><Workflow size={15} /><span><strong>Plan a project</strong><small>Turn an idea into clear steps</small></span><ArrowRight size={14} /></button>
-                  <button onClick={() => setPrompt("Review this code for correctness, maintainability and potential issues: ")}><Layers3 size={15} /><span><strong>Review some code</strong><small>Analyse implementation and trade-offs</small></span><ArrowRight size={14} /></button>
+                <div className="welcome-kicker"><span className={`welcome-pulse ${gatewayReady ? "is-online" : ""}`} /> PRIVATE MODEL WORKSPACE</div>
+                <h1>Start building.</h1>
+                <p className="welcome-description">Describe what you want to make. FleedAI coordinates the models available through your local gateway and brings the work together.</p>
+                <div className="welcome-detail-line">
+                  <span>{gatewayReady ? `${status?.gateway?.ready_models ?? 0} models available` : gatewayChecking ? "Checking your model gateway" : "Model gateway needs attention"}</span>
+                  <span className="welcome-detail-separator" />
+                  <span>Private by default</span>
                 </div>
               </div> : <>
                 <div className="conversation-prompt"><div><span className="message-role">YOU</span><p>{currentRun.prompt}</p></div></div>
@@ -377,7 +380,7 @@ function App() {
 
           <div className="composer-dock">
             <form className="chat-composer" onSubmit={(event) => { event.preventDefault(); void submitTask(); }}>
-              <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void submitTask(); } }} placeholder="Message..." rows={2} aria-label="Message" />
+              <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void submitTask(); } }} placeholder="Describe the task you want to work on..." rows={2} aria-label="Message" />
               <div className="composer-toolbar">
                 <div className="composer-tools">
                   <button type="button" className={`tool-pill ${searchRequested ? "tool-pill-active" : ""} ${!searchConfigured ? "tool-pill-unavailable" : ""}`} onClick={() => searchConfigured ? setSearchRequested((value) => !value) : goTo("settings")} title={searchConfigured ? "Ask the coordinator to use configured web search" : "Configure SearXNG in settings first"}><Globe2 size={14} /><span>Web search</span>{searchConfigured && <span className="tool-state-dot" />}</button>
@@ -393,8 +396,58 @@ function App() {
                 </div>
               </div>
             </form>
-            <div className="composer-disclaimer"><span>Ctrl + Enter to run</span></div>
+            <div className="composer-disclaimer"><span>Ctrl + Enter to run</span><span>Runs stay on this machine</span></div>
           </div>
+
+          <aside className="workspace-inspector" aria-label="Workspace inspector">
+            <div className="inspector-topline"><span>INSPECTOR</span><span className="inspector-local"><LockKeyhole size={11} /> LOCAL</span></div>
+
+            <section className="inspector-section">
+              <div className="inspector-label">WORKSPACE</div>
+              <div className="inspector-workspace">
+                <span className="inspector-workspace-icon"><Layers3 size={15} /></span>
+                <span className="inspector-workspace-copy"><strong>FleedAI</strong><small>Private workspace</small></span>
+                <span className="inspector-private-mark"><ShieldCheck size={13} /></span>
+              </div>
+            </section>
+
+            <section className="inspector-section">
+              <div className="inspector-label">SESSION</div>
+              <div className="inspector-facts">
+                <div><span>Mode</span><strong>{mode[0].toUpperCase() + mode.slice(1)}</strong></div>
+                <div><span>Routing</span><strong>{strategyLabel(strategy)}</strong></div>
+                <div><span>Gateway</span><strong className={`inspector-gateway ${gatewayStatus}`}>{gatewayLabel}</strong></div>
+                <div><span>Web search</span><strong>{searchConfigured ? "Available" : "Not configured"}</strong></div>
+              </div>
+            </section>
+
+            <section className="inspector-section inspector-lineage">
+              <div className="inspector-label inspector-label-with-count"><span>LINEAGE</span><span>{currentRun?.worker_results?.length ?? 0}</span></div>
+              {currentRun?.worker_results?.length ? <div className="inspector-agent-list">
+                {currentRun.worker_results.map((worker, index) => <div className="inspector-agent" key={`${worker.worker}-${index}`}>
+                  <span className="inspector-agent-mark"><Workflow size={13} /></span>
+                  <span className="inspector-agent-copy"><strong>{worker.worker}</strong><small>{worker.model || "Gateway-routed model"}</small></span>
+                  <span className="inspector-agent-state"><Check size={11} /></span>
+                </div>)}
+              </div> : <div className="inspector-empty">
+                <span className="inspector-empty-mark"><Workflow size={14} /></span>
+                <strong>No active team</strong>
+                <p>Agent contributions appear here when a task is run.</p>
+              </div>}
+            </section>
+
+            <section className="inspector-section inspector-process">
+              <div className="inspector-label">PROCESS</div>
+              {currentRun?.events?.length ? <div className="inspector-process-list">
+                {currentRun.events.map((event, index) => <div className="inspector-process-row" key={`${event.stage}-${index}`}>
+                  <span className={`inspector-process-dot ${event.status}`} />
+                  <span><strong>{event.stage}</strong><small>{event.detail}</small></span>
+                </div>)}
+              </div> : <p className="inspector-process-empty">Run stages and model assignments will appear here after a task.</p>}
+            </section>
+
+            <div className="inspector-footer"><ShieldCheck size={13} /><span>Private workspace</span><span>·</span><span>Local API</span></div>
+          </aside>
         </div>}
 
         {view === "runs" && <div className="page-wrap"><section className="content-view">
@@ -477,10 +530,36 @@ function renderableMarkdown(value: string) {
 }
 
 function RunPanel({ run }: { run: RunResult }) {
-  return <section className="run-panel"><div className="run-panel-head"><div><div className="eyebrow">TASK RESULT · {run.mode.toUpperCase()}</div><h2>{run.status === "completed" ? "Completed" : "Task needs attention"}</h2></div><span className={`status-tag ${run.status}`}>{run.status}</span></div>
-    {run.answer ? <div className="answer-body"><ReactMarkdown remarkPlugins={[remarkGfm]}>{renderableMarkdown(run.answer)}</ReactMarkdown></div> : <p className="run-error">{run.error || "No response was returned."}</p>}
-    {run.events?.length > 0 && <div className="event-strip" aria-label="Run stages">{run.events.map((event, index) => <span key={`${event.stage}-${index}`} className={`event-stage ${event.status}`} title={event.detail} aria-label={`${event.stage}: ${event.detail}`}><CheckCircle2 size={12} /><span>{event.stage}</span></span>)}</div>}
-    {run.worker_results?.length > 0 && <div className="run-workers"><div className="team-heading"><h3>Team responses</h3><span>{run.worker_results.length} assignments</span></div>{run.worker_results.map((worker, index) => <details key={`${worker.worker}-${index}`}><summary><span className="worker-dot" /><strong>{worker.worker}</strong><span className="worker-model">{worker.model || "Routed model"}</span><ChevronDown size={13} /></summary><div className="worker-response">{worker.assignment && <p className="worker-assignment">{worker.assignment}</p>}<div className="worker-output"><ReactMarkdown remarkPlugins={[remarkGfm]}>{renderableMarkdown(worker.output)}</ReactMarkdown></div></div></details>)}</div>}
+  return <section className="run-panel">
+    <div className="run-panel-head">
+      <div><div className="eyebrow">TASK RESULT · {run.mode.toUpperCase()}</div><h2>{run.status === "completed" ? "Task completed" : "Task needs attention"}</h2></div>
+      <span className={`status-tag ${run.status}`}>{run.status}</span>
+    </div>
+
+    {run.worker_results?.length > 0 && <section className="run-workers">
+      <div className="team-heading"><div><div className="eyebrow">TEAM THREAD</div><h3>Agent responses</h3></div><span>{run.worker_results.length} contributors</span></div>
+      <div className="agent-feed">
+        {run.worker_results.map((worker, index) => <article className="agent-message" key={`${worker.worker}-${index}`}>
+          <div className="agent-message-head">
+            <span className="agent-avatar"><Workflow size={14} /></span>
+            <span className="agent-identity"><strong>{worker.worker}</strong><small>{worker.model || "Model selected by gateway"}</small></span>
+            <span className="agent-message-state"><CheckCircle2 size={11} /> Returned</span>
+          </div>
+          {worker.assignment && <p className="worker-assignment">{worker.assignment}</p>}
+          <div className="worker-output"><ReactMarkdown remarkPlugins={[remarkGfm]}>{renderableMarkdown(worker.output)}</ReactMarkdown></div>
+        </article>)}
+      </div>
+    </section>}
+
+    <section className="final-response-card">
+      <div className="final-response-head">
+        <span className="final-response-mark"><Layers3 size={14} /></span>
+        <span><strong>FleedAI</strong><small>Combined response</small></span>
+        <span className="final-response-label">FINAL</span>
+      </div>
+      {run.answer ? <div className="answer-body"><ReactMarkdown remarkPlugins={[remarkGfm]}>{renderableMarkdown(run.answer)}</ReactMarkdown></div> : <p className="run-error">{run.error || "No response was returned."}</p>}
+    </section>
+
     {run.sources?.length > 0 && <div className="run-sources"><h3>Sources</h3>{run.sources.map((source, index) => <a key={`${source.url}-${index}`} href={source.url} target="_blank" rel="noreferrer"><Globe2 size={12} />{source.title}<ArrowDown size={11} /></a>)}</div>}
     {run.critique && <details className="critic-details"><summary>Critic review <ChevronDown size={13} /></summary><p>{run.critique}</p></details>}
   </section>;
