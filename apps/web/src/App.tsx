@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Archive, ArrowDown, ArrowRight, Check,
   CheckCircle2, ChevronDown, ChevronRight, Clock3, Cpu, Database,
-  FileUp, Fingerprint, Globe2, Layers3, LockKeyhole, Menu,
+  FileUp, Fingerprint, Globe2, Layers3, LockKeyhole, PanelRightOpen,
   MessageSquare, Network, PanelLeftClose,
   PanelLeftOpen, Pin, Plus, RefreshCw, Search, Send, Settings2,
   ShieldCheck, Workflow, X,
@@ -40,10 +40,10 @@ function App() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [mobileNav, setMobileNav] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const [rightPanelOpen, setRightPanelOpen] = useState(false);
   const [expanded, setExpanded] = useState({ recents: true, folders: false, workspaces: false, models: false, knowledge: false });
   const [pinned, setPinned] = useState<string[]>([]);
 
@@ -125,7 +125,7 @@ function App() {
       }
       if (event.key === "Escape") {
         setSearchOpen(false);
-        setModelMenuOpen(false);
+        setRightPanelOpen(false);
         setMobileNav(false);
       }
     };
@@ -137,7 +137,7 @@ function App() {
     setView(nextView);
     setMobileNav(false);
     setSearchOpen(false);
-    setModelMenuOpen(false);
+    setRightPanelOpen(false);
   }
 
   function newChat() {
@@ -239,10 +239,14 @@ function App() {
             <button className="brand-lockup" onClick={newChat} aria-label="New chat home">
               {!sidebarCollapsed && <span className="brand-word">FleedAI</span>}
             </button>
-            <button className="icon-button sidebar-collapse" onClick={() => setSidebarCollapsed((value) => !value)} aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}>
+            <button className="icon-button sidebar-collapse" onClick={() => {
+              const opening = sidebarCollapsed;
+              setSidebarCollapsed(!sidebarCollapsed);
+              setMobileNav(window.matchMedia("(max-width: 760px)").matches && opening);
+            }} aria-label={sidebarCollapsed ? "Expand dock" : "Collapse dock"} title={sidebarCollapsed ? "Expand dock" : "Collapse dock"}>
               {sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
             </button>
-            <button className="icon-button mobile-close" onClick={() => setMobileNav(false)} aria-label="Close menu"><X size={17} /></button>
+            <button className="icon-button mobile-close" onClick={() => { setSidebarCollapsed(true); setMobileNav(false); }} aria-label="Collapse dock"><X size={17} /></button>
           </div>
 
           <div className="sidebar-actions">
@@ -279,7 +283,7 @@ function App() {
           </div>
 
           <div className="sidebar-section sidebar-recents">
-            <button className="accordion-trigger" aria-expanded={expanded.recents} onClick={() => toggleSection("recents")} title="Recents">
+            <button className="accordion-trigger" aria-expanded={expanded.recents} onClick={() => sidebarCollapsed ? goTo("runs") : toggleSection("recents")} title="Recent tasks">
               <Clock3 className="collapsed-recents-icon" size={15} />
               <span className="accordion-title">Recent tasks</span>
               {!sidebarCollapsed && <ChevronRight className={`accordion-chevron ${expanded.recents ? "is-open" : ""}`} size={13} />}
@@ -305,7 +309,7 @@ function App() {
           <div className="sidebar-section sidebar-runtime">
             {!sidebarCollapsed && <div className="sidebar-section-label">CONNECTION</div>}
             <SidebarAccordion icon={<Cpu size={15} />} title="Model gateway"
-              expanded={expanded.models} onToggle={() => toggleSection("models")}
+              expanded={expanded.models} onToggle={() => sidebarCollapsed ? goTo("settings") : toggleSection("models")}
               collapsed={sidebarCollapsed} badge={gatewayChecking ? "…" : statusLoadFailed ? "?" : gatewayReady ? String(status?.gateway?.ready_models ?? 0) : gatewayConfigured ? "!" : "off"}>
               <SidebarLeaf
                 label={gatewayChecking ? "Checking gateway" : statusLoadFailed ? "Status unavailable" : gatewayReady ? "Gateway online" : gatewayConfigured ? "Gateway unreachable" : "Gateway not configured"}
@@ -316,10 +320,10 @@ function App() {
           </div>
 
           <div className="sidebar-bottom">
-            <div className={`profile-row instance-row ${sidebarCollapsed ? "profile-row-compact" : ""}`} aria-label="Local FleedAI instance">
+            <button className={`profile-row instance-row ${sidebarCollapsed ? "profile-row-compact" : ""}`} onClick={() => goTo("settings")} aria-label="Open settings" title="Private workspace settings">
               <ShieldCheck className="profile-settings-icon" size={16} />
-              {!sidebarCollapsed && <span className="profile-copy"><strong>Local instance</strong><small>Private workspace</small></span>}
-            </div>
+              {!sidebarCollapsed && <span className="profile-copy"><strong>Private workspace</strong><small>Local instance</small></span>}
+            </button>
           </div>
         </div>
       </aside>
@@ -327,30 +331,17 @@ function App() {
       <main className="main-area">
         <header className="topbar">
           <div className="topbar-left">
-            <button className="icon-button desktop-rail-toggle" onClick={() => setSidebarCollapsed((value) => !value)} aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}>{sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}</button>
-            <button className="icon-button mobile-menu" onClick={() => { setSidebarCollapsed(false); setMobileNav(true); }} aria-label="Open menu"><Menu size={18} /></button>
             <div className="workspace-breadcrumb">
               <span className="breadcrumb-root">FleedAI</span>
               <ChevronRight size={13} />
-              <span className="breadcrumb-current">{currentRun ? currentRun.prompt : "New task"}</span>
+              <span className="breadcrumb-current">{currentRun ? currentRun.prompt : view === "chat" ? "New task" : viewItems.find((item) => item.id === view)?.label}</span>
             </div>
           </div>
           <div className="topbar-right">
-            <div className="model-select-wrap">
-              <button className={`model-select ${modelMenuOpen ? "is-open" : ""}`} onClick={() => setModelMenuOpen((value) => !value)} aria-expanded={modelMenuOpen}>
-                <span className="model-select-copy"><strong>Model routing</strong><small>{strategyLabel(strategy)}</small></span>
-                <ChevronDown size={14} />
-              </button>
-              {modelMenuOpen && <div className="model-menu" role="menu">
-                <div className="model-menu-heading">ROUTING STRATEGY</div>
-                {(["smart", "balanced", "fast"] as const).map((option) => <button key={option} className={strategy === option ? "selected" : ""} role="menuitem" onClick={() => { setStrategy(option); setModelMenuOpen(false); }}>
-                  <span><strong>{strategyLabel(option)}</strong><small>{strategyDescription(option)}</small></span>
-                  {strategy === option && <Check size={15} />}
-                </button>)}
-                <div className="model-menu-footer">{gatewayReady ? `${status?.gateway?.ready_models ?? 0} models ready through gateway` : "Gateway is not connected"}</div>
-              </div>}
-            </div>
-            <div className={`connection-pill ${gatewayStatus}`} aria-live="polite"><i />{gatewayLabel}</div>
+            <div className={`connection-pill ${gatewayStatus}`} aria-live="polite" title={gatewayDetail}><i />{gatewayLabel}</div>
+            {view === "chat" && <button className={`icon-button inspector-trigger ${rightPanelOpen ? "is-active" : ""}`} onClick={() => setRightPanelOpen((value) => !value)} aria-label={rightPanelOpen ? "Close workspace panel" : "Open workspace panel"} aria-expanded={rightPanelOpen} title="Workspace controls">
+              <PanelRightOpen size={16} />
+            </button>}
             <button className="icon-button refresh-button" onClick={() => void refresh()} title="Refresh status" aria-label="Refresh status"><RefreshCw size={15} /></button>
           </div>
         </header>
@@ -358,18 +349,13 @@ function App() {
         {error && <div className="global-alert alert-error"><X size={15} /><span>{error}</span><button onClick={() => setError("")} aria-label="Dismiss error"><X size={14} /></button></div>}
         {notice && <div className="global-alert alert-notice"><Check size={15} /><span>{notice}</span><button onClick={() => setNotice("")} aria-label="Dismiss notice"><X size={14} /></button></div>}
 
-        {view === "chat" && <div className="chat-layout">
+        {view === "chat" && <div className={`chat-layout ${currentRun ? "has-run" : "is-empty"}`}>
           <section className={`chat-scroll ${currentRun ? "has-result" : ""}`}>
             <div className="chat-content">
               {!currentRun ? <div className="welcome-block">
                 <div className="welcome-kicker"><span className={`welcome-pulse ${gatewayReady ? "is-online" : ""}`} /> PRIVATE MODEL WORKSPACE</div>
-                <h1>Start building.</h1>
-                <p className="welcome-description">Describe what you want to make. FleedAI coordinates the models available through your local gateway and brings the work together.</p>
-                <div className="welcome-detail-line">
-                  <span>{gatewayReady ? `${status?.gateway?.ready_models ?? 0} models available` : gatewayChecking ? "Checking your model gateway" : "Model gateway needs attention"}</span>
-                  <span className="welcome-detail-separator" />
-                  <span>Private by default</span>
-                </div>
+                <h1>What are we working on?</h1>
+                <p className="welcome-description">A clear space to think, build and bring your models together.</p>
               </div> : <>
                 <div className="conversation-prompt"><div><span className="message-role">YOU</span><p>{currentRun.prompt}</p></div></div>
                 <RunPanel run={currentRun} />
@@ -382,24 +368,60 @@ function App() {
               <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void submitTask(); } }} placeholder="Describe the task you want to work on..." rows={2} aria-label="Message" />
               <div className="composer-toolbar">
                 <div className="composer-tools">
-                  <button type="button" className={`tool-pill ${searchRequested ? "tool-pill-active" : ""} ${!searchConfigured ? "tool-pill-unavailable" : ""}`} onClick={() => searchConfigured ? setSearchRequested((value) => !value) : goTo("settings")} title={searchConfigured ? "Ask the coordinator to use configured web search" : "Configure SearXNG in settings first"}><Globe2 size={14} /><span>Web search</span>{searchConfigured && <span className="tool-state-dot" />}</button>
-                  <label className={`tool-pill memory-pill ${includeMemory ? "tool-pill-active" : ""}`} title="Only reviewed memories approved for external model use are eligible"><Fingerprint size={14} /><span>Memory</span><input type="checkbox" checked={includeMemory} onChange={(event) => setIncludeMemory(event.target.checked)} /></label>
+                  <button type="button" className="tool-pill composer-options" onClick={() => setRightPanelOpen(true)} aria-label="Open task options">
+                    <Settings2 size={14} /><span>Options</span>
+                  </button>
+                  {searchRequested && <span className="active-context-tag"><Globe2 size={11} /> Web</span>}
+                  {includeMemory && <span className="active-context-tag"><Fingerprint size={11} /> Memory</span>}
                 </div>
                 <div className="composer-submit-side">
-                  <div className="mode-select" role="group" aria-label="Run mode">
-                    {(["quick", "normal", "deep"] as Mode[]).map((item) => <button type="button" key={item} className={mode === item ? "selected" : ""} onClick={() => setMode(item)}>{item[0].toUpperCase() + item.slice(1)}</button>)}
-                  </div>
+                  <span className="composer-hint">⌘ + Enter</span>
                   <button className="send-button" type="submit" disabled={!prompt.trim() || running} aria-label={running ? "Task running" : "Send message"}>
                     {running ? <span className="spinner" /> : <Send size={15} />}
                   </button>
                 </div>
               </div>
             </form>
-            <div className="composer-disclaimer"><span>Ctrl + Enter to run</span><span>Runs stay on this machine</span></div>
+            <div className="composer-disclaimer"><span>Private by default</span></div>
           </div>
 
-          <aside className="workspace-inspector" aria-label="Workspace inspector">
-            <div className="inspector-topline"><span>INSPECTOR</span><span className="inspector-local"><LockKeyhole size={11} /> LOCAL</span></div>
+          {rightPanelOpen && <button className="inspector-scrim" onClick={() => setRightPanelOpen(false)} aria-label="Close workspace panel" />}
+          <aside className={`workspace-inspector ${rightPanelOpen ? "is-open" : ""}`} aria-label="Workspace controls" aria-hidden={!rightPanelOpen}>
+            <div className="drawer-head">
+              <div><div className="inspector-topline">WORKSPACE</div><h2>Controls &amp; context</h2></div>
+              <button className="icon-button inspector-close" onClick={() => setRightPanelOpen(false)} aria-label="Close workspace panel"><X size={16} /></button>
+            </div>
+
+            <section className="inspector-section drawer-run-settings">
+              <div className="inspector-label">RUN SETTINGS</div>
+              <div className="drawer-setting-block">
+                <span className="drawer-setting-title">Execution mode</span>
+                <div className="drawer-mode-select" role="group" aria-label="Execution mode">
+                  {(["quick", "normal", "deep"] as Mode[]).map((item) => <button type="button" key={item} className={mode === item ? "selected" : ""} onClick={() => setMode(item)}>{item[0].toUpperCase() + item.slice(1)}</button>)}
+                </div>
+              </div>
+              <div className="drawer-setting-block">
+                <span className="drawer-setting-title">Model routing</span>
+                <div className="drawer-routing-list">
+                  {(["smart", "balanced", "fast"] as const).map((option) => <button type="button" key={option} className={strategy === option ? "selected" : ""} onClick={() => setStrategy(option)}>
+                    <span><strong>{strategyLabel(option)}</strong><small>{strategyDescription(option)}</small></span>
+                    {strategy === option && <Check size={14} />}
+                  </button>)}
+                </div>
+              </div>
+              <div className="drawer-toggle-list">
+                <label className={`drawer-toggle-row ${searchRequested ? "is-enabled" : ""}`}>
+                  <span className="drawer-toggle-copy"><strong>Web search</strong><small>{searchConfigured ? "Use the configured search service" : "Not configured in this workspace"}</small></span>
+                  <input type="checkbox" checked={searchRequested} disabled={!searchConfigured} onChange={(event) => setSearchRequested(event.target.checked)} />
+                </label>
+                {!searchConfigured && <button className="drawer-inline-link" onClick={() => goTo("settings")}>Configure web search <ArrowRight size={12} /></button>}
+                <label className={`drawer-toggle-row ${includeMemory ? "is-enabled" : ""}`}>
+                  <span className="drawer-toggle-copy"><strong>Approved memory</strong><small>Only reviewed memories approved for model use</small></span>
+                  <input type="checkbox" checked={includeMemory} onChange={(event) => setIncludeMemory(event.target.checked)} />
+                </label>
+              </div>
+            </section>
+            <div className="inspector-topline inspector-context-label"><span>SESSION CONTEXT</span><span className="inspector-local"><LockKeyhole size={11} /> LOCAL</span></div>
 
             <section className="inspector-section">
               <div className="inspector-label">WORKSPACE</div>
@@ -411,13 +433,13 @@ function App() {
             </section>
 
             <section className="inspector-section">
-              <div className="inspector-label">SESSION</div>
+              <div className="inspector-label">CONNECTION</div>
               <div className="inspector-facts">
-                <div><span>Mode</span><strong>{mode[0].toUpperCase() + mode.slice(1)}</strong></div>
-                <div><span>Routing</span><strong>{strategyLabel(strategy)}</strong></div>
                 <div><span>Gateway</span><strong className={`inspector-gateway ${gatewayStatus}`}>{gatewayLabel}</strong></div>
+                <div><span>Available models</span><strong>{status?.gateway?.ready_models ?? 0}</strong></div>
                 <div><span>Web search</span><strong>{searchConfigured ? "Available" : "Not configured"}</strong></div>
               </div>
+              <button className="drawer-inline-link" onClick={() => { void refresh(); }}>Refresh connection <RefreshCw size={12} /></button>
             </section>
 
             <section className="inspector-section inspector-lineage">
