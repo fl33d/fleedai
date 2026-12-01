@@ -465,3 +465,43 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 @media (prefers-reduced-transparency: reduce) {
   .topbar { background: #101014 !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 }
+
+/* The legacy mobile sidebar rules expand the collapsed rail; keep the dock truly compact. */
+@media (max-width: 760px) {
+  .sidebar.sidebar-collapsed {
+    position: sticky !important;
+    left: auto !important;
+    flex: 0 0 54px !important;
+    width: 54px !important;
+    min-width: 54px !important;
+    padding: 10px 5px !important;
+  }
+  .sidebar.sidebar-collapsed .sidebar-inner { width: 42px !important; }
+  .sidebar.sidebar-collapsed .brand-row { justify-content: center !important; }
+  .sidebar.sidebar-collapsed .brand-lockup { display: none !important; }
+  .sidebar.sidebar-collapsed .sidebar-collapse { display: grid !important; }
+  .sidebar.sidebar-collapsed .sidebar-actions { gap: 6px !important; }
+  .sidebar.sidebar-collapsed .sidebar-actions .new-chat-button span,
+  .sidebar.sidebar-collapsed .sidebar-actions .quick-search-button span,
+  .sidebar.sidebar-collapsed .sidebar-actions .new-chat-button kbd,
+  .sidebar.sidebar-collapsed .sidebar-actions .quick-search-button kbd,
+  .sidebar.sidebar-collapsed .sidebar-section-label,
+  .sidebar.sidebar-collapsed .sidebar-view-label,
+  .sidebar.sidebar-collapsed .sidebar-count,
+  .sidebar.sidebar-collapsed .sidebar-view-mark,
+  .sidebar.sidebar-collapsed .accordion-title,
+  .sidebar.sidebar-collapsed .accordion-chevron,
+  .sidebar.sidebar-collapsed .sidebar-accordion-title,
+  .sidebar.sidebar-collapsed .sidebar-divider,
+  .sidebar.sidebar-collapsed .nested-label,
+  .sidebar.sidebar-collapsed .profile-copy { display: none !important; }
+  .sidebar.sidebar-collapsed .new-chat-button,
+  .sidebar.sidebar-collapsed .quick-search-button,
+  .sidebar.sidebar-collapsed .sidebar-view-link,
+  .sidebar.sidebar-collapsed .accordion-trigger,
+  .sidebar.sidebar-collapsed .sidebar-accordion-trigger,
+  .sidebar.sidebar-collapsed .profile-row { justify-content: center !important; padding-inline: 0 !important; }
+  .sidebar.sidebar-collapsed .new-chat-button,
+  .sidebar.sidebar-collapsed .quick-search-button { min-height: 34px !important; width: 100% !important; }
+  .sidebar.sidebar-collapsed .collapsed-recents-icon { display: block !important; }
+}
