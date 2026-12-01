@@ -505,3 +505,45 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .sidebar.sidebar-collapsed .quick-search-button { min-height: 34px !important; width: 100% !important; }
   .sidebar.sidebar-collapsed .collapsed-recents-icon { display: block !important; }
 }
+
+/* Keep the collapsed dock as a single, non-duplicated navigation surface. */
+.sidebar-collapsed .sidebar-recents,
+.sidebar-collapsed .sidebar-runtime,
+.sidebar-collapsed .sidebar-bottom { display: none !important; }
+
+/* The task result reads as one conversation, not a stack of dashboard cards. */
+.run-workers { margin-bottom: 24px; }
+.team-heading { margin-bottom: 8px; }
+.team-heading h3 { font-size: 12px; }
+.agent-feed { gap: 0; }
+.agent-message {
+  padding: 15px 2px 16px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--dock-line);
+  border-radius: 0;
+  box-shadow: none;
+}
+.agent-message:first-child { padding-top: 9px; }
+.agent-avatar {
+  width: 25px;
+  height: 25px;
+  color: #c6cad9;
+  background: rgba(174,181,204,.09);
+  border: 1px solid rgba(174,181,204,.09);
+  border-radius: 50%;
+}
+.agent-message-state { color: #888f99; }
+.worker-assignment { margin: 9px 0 7px; color: #8b8b97; }
+.worker-output { color: #d0d0d8; }
+.final-response-card {
+  padding: 16px 2px 20px;
+  margin-top: 15px;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--dock-line);
+  border-radius: 0;
+  box-shadow: none;
+}
+.final-response-head { padding-bottom: 10px; margin-bottom: 12px; }
+.final-response-mark { width: 25px; height: 25px; border-radius: 50%; }
