@@ -127,6 +127,7 @@ function App() {
         setSearchOpen(false);
         setRightPanelOpen(false);
         setMobileNav(false);
+        if (window.matchMedia("(max-width: 760px)").matches) setSidebarCollapsed(true);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -138,6 +139,7 @@ function App() {
     setMobileNav(false);
     setSearchOpen(false);
     setRightPanelOpen(false);
+    if (window.matchMedia("(max-width: 760px)").matches) setSidebarCollapsed(true);
   }
 
   function newChat() {
@@ -231,7 +233,7 @@ function App() {
 
   return (
     <div className={`app-shell ${sidebarCollapsed ? "sidebar-is-collapsed" : ""}`}>
-      {mobileNav && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setMobileNav(false)} />}
+      {mobileNav && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => { setMobileNav(false); setSidebarCollapsed(true); }} />}
 
       <aside className={`sidebar ${mobileNav ? "sidebar-open" : ""} ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
         <div className="sidebar-inner">
@@ -342,7 +344,7 @@ function App() {
             {view === "chat" && <button className={`icon-button inspector-trigger ${rightPanelOpen ? "is-active" : ""}`} onClick={() => setRightPanelOpen((value) => !value)} aria-label={rightPanelOpen ? "Close workspace panel" : "Open workspace panel"} aria-expanded={rightPanelOpen} title="Workspace controls">
               <PanelRightOpen size={16} />
             </button>}
-            <button className="icon-button refresh-button" onClick={() => void refresh()} title="Refresh status" aria-label="Refresh status"><RefreshCw size={15} /></button>
+
           </div>
         </header>
 
