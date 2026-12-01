@@ -223,7 +223,6 @@ function App() {
   const filteredSearchItems = searchItems.filter((item) => `${item.label} ${item.meta}`.toLowerCase().includes(query.toLowerCase())).slice(0, 10);
   const pinnedRuns = runs.filter((run) => pinned.includes(run.id));
   const recentRuns = runs.filter((run) => !pinned.includes(run.id)).slice(0, 8);
-  const activeLabel = viewItems.find((item) => item.id === view)?.label ?? "New chat";
 
   function chooseSearchItem(item: SearchItem) {
     if (item.run) openRun(item.run);
