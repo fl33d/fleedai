@@ -8,9 +8,9 @@
 
 FleedAI is a private, local-first multi-model workbench. Keep the task at the centre; keep navigation and controls quiet. This is not a clone of T3 Code, Claude, Raycast, Craft or Linear. Borrow interaction principles and visual restraint, not their branding or exact layouts.
 
-- **T3 Code:** a legible relationship between the current task, independent agent work and the final answer. FleedAI's existing bounded worker assignments are surfaced as inspectable team responses.
+- **T3 Code:** a three-pane workbench: task navigation and recent runs on the left, the active task thread in the centre, and a contextual workspace inspector on the right. The task thread presents the actual worker contributions followed by the final synthesis.
 - **macOS / Apple:** keyboard-first controls, calm hierarchy, careful spacing, clear focus, and restrained materials on navigation and controls.
-- **Craft / Linear / Raycast:** compact navigation, crisp typography, deliberate density, and low-noise surfaces.
+- **Craft / Linear / Raycast:** compact task navigation, crisp system typography, deliberate density, quiet borders, and low-noise surfaces.
 - **Hamood / Fleed:** graphite palette, cool slate accent, precise Lucide icons, no lettermark, no decorative sparkle iconography, and no emoji-based interface icons.
 
 ## Interaction and truthfulness
@@ -52,7 +52,7 @@ Required screenshot set: 1440×900, 1280×800 and 390×844. Review empty chat, a
 
 Required interaction checks: gateway checking/ready/unreachable/unconfigured/API-unavailable states; search on/off; successful/failed runs; long worker output; source links; critic output; memory opt-in; import failure; collapsed and mobile navigation; keyboard search; reduced motion and reduced transparency.
 
-**Release decision:** do not mark the council gates as passed until screenshots are captured from the actual running build and the interaction checklist is executed. This repository-only environment cannot verify those screenshots or a live Cloudflare preview.
+**Preview review (1 December 2026):** the isolated local build has been captured at 1440×900 and 390×844. The three-pane composition and mobile inspector collapse were visually inspected. The production build and TypeScript check pass. This is a design-preview pass, not a claim that the full six-lens council gates or every interaction scenario have passed; completed-run, settings, knowledge-review and failure-state captures still need a wider QA pass.
 
 ## Domain and deployment boundary
 
