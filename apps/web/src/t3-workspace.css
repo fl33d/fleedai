@@ -323,7 +323,7 @@ body { color: var(--workspace-body); }
 .inspector-process-list { display: grid; gap: 11px; }
 .inspector-process-row { display: grid; grid-template-columns: 7px minmax(0,1fr); align-items: start; gap: 8px; }
 .inspector-process-dot { width: 5px; height: 5px; margin-top: 4px; border-radius: 50%; background: #858590; }
-.inspector-process-dot.completed, .inspector-process-dot.done { background: #9eb5a4; }
+.inspector-process-dot.complete, .inspector-process-dot.completed, .inspector-process-dot.done { background: #9eb5a4; }
 .inspector-process-row > span:last-child { display: grid; gap: 3px; }
 .inspector-process-row strong { color: #cdccd5; font-size: 9px; font-weight: 550; text-transform: capitalize; }
 .inspector-process-row small { color: #777783; font-size: 8px; line-height: 1.45; }
