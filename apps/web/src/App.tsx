@@ -296,7 +296,7 @@ function App() {
                 <ul className="chat-tree-list">
                   {recentRuns.map((run) => <RecentRun key={run.id} run={run} pinned={false} onOpen={() => openRun(run)} onPin={() => togglePinned(run)} />)}
                 </ul>
-                {runs.length === 0 && <p className="sidebar-empty">Your chats will appear here.</p>}
+                {runs.length === 0 && <p className="sidebar-empty">Completed tasks will appear here.</p>}
               </div>
             </div>}
           </div>
@@ -430,8 +430,8 @@ function App() {
                 </div>)}
               </div> : <div className="inspector-empty">
                 <span className="inspector-empty-mark"><Workflow size={14} /></span>
-                <strong>No active team</strong>
-                <p>Agent contributions appear here when a task is run.</p>
+                <strong>{currentRun?.mode === "quick" ? "Single-model run" : currentRun ? "No worker responses" : "No active team"}</strong>
+                <p>{currentRun?.mode === "quick" ? "Quick mode uses one model response without worker assignments." : currentRun ? "No worker results were returned for this task." : "Worker contributions appear here after a multi-model task."}</p>
               </div>}
             </section>
 
@@ -450,7 +450,7 @@ function App() {
         </div>}
 
         {view === "runs" && <div className="page-wrap"><section className="content-view">
-          <div className="page-heading"><div className="eyebrow">ACTIVITY</div><h1>Run history</h1><p>Past tasks and their worker contributions, stored in your local database.</p></div>
+          <div className="page-heading"><div className="eyebrow">ACTIVITY</div><h1>All tasks</h1><p>Completed tasks, model contributions and final responses saved on this machine.</p></div>
           <div className="history-list">{runs.length ? runs.map((run) => <button className="history-row" key={run.id} onClick={() => openRun(run)}><div className="history-icon"><Workflow size={16} /></div><div className="history-copy"><strong>{run.prompt.slice(0, 110)}</strong><span>{run.mode} · {new Date(run.created_at || Date.now()).toLocaleString()}</span></div><span className={`status-tag ${run.status}`}>{run.status}</span><ArrowRight size={15} /></button>) : <EmptyState title="No runs yet" text="Your completed tasks will appear here." />}</div>
         </section></div>}
 
