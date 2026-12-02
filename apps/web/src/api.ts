@@ -89,6 +89,23 @@ export type GatewayStatus = {
   error: string;
 };
 
+export type StatusResponse = {
+  app: string;
+  database: string;
+  gateway: {
+    configured: boolean | null;
+    reachable: boolean | null;
+    ready_models: number | null;
+    catalogued_models: number | null;
+    unverified_models: number | null;
+    readiness_known: boolean;
+    error: string;
+    gateways: GatewayStatus[];
+  };
+  search: { configured: boolean };
+  privacy?: { archive_auto_shared?: boolean };
+};
+
 export type ModelRegistry = {
   configured: boolean;
   data: ModelCard[];
@@ -105,7 +122,7 @@ export type MemoryItem = {
 };
 
 export const api = {
-  status: () => request<any>("/api/status"),
+  status: () => request<StatusResponse>("/api/status"),
   models: () => request<ModelRegistry>("/api/models"),
   runs: () => request<{ data: RunResult[] }>("/api/runs"),
   memories: (status = "pending") => request<{ data: MemoryItem[] }>(`/api/memories?status_filter=${encodeURIComponent(status)}`),
