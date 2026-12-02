@@ -23,7 +23,11 @@ async def test_completion_uses_configured_gateway_timeout(monkeypatch):
     seen = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json={"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]}, headers={"x-routed-via":"provider-a"})
+        return httpx.Response(200, json={
+            "model":"actual-model",
+            "choices":[{"message":{"content":"ok"},"finish_reason":"stop"}],
+            "usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5},
+        }, headers={"x-routed-via":"provider-a"})
 
     def client_factory(*, timeout):
         seen["timeout"] = timeout
@@ -34,6 +38,9 @@ async def test_completion_uses_configured_gateway_timeout(monkeypatch):
     assert seen["timeout"] == 7.0
     assert result["content"] == "ok"
     assert result["provider"] == "provider-a"
+    assert result["model"] == "actual-model"
+    assert result["gateway"] == "gateway"
+    assert result["usage"] == {"prompt_tokens":3,"completion_tokens":2,"total_tokens":5}
 
 
 @pytest.mark.asyncio
@@ -201,3 +208,90 @@ async def test_model_discovery_does_not_expose_api_key_in_error(monkeypatch):
     assert models == []
     assert status["reachable"] is False
     assert secret not in status["error"]
+
+
+@pytest.mark.parametrize("status_code", [401, 403, 404, 429, 500, 502, 503, 504])
+@pytest.mark.asyncio
+async def test_model_discovery_records_http_failure_without_marking_gateway_reachable(monkeypatch, status_code):
+    original_client = httpx.AsyncClient
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(status_code, text="upstream error")
+
+    def client_factory(*, timeout):
+        return original_client(transport=httpx.MockTransport(handler), timeout=timeout)
+
+    monkeypatch.setattr(gateway.httpx, "AsyncClient", client_factory)
+    models, status = await gateway._fetch_connection_models(_connection("gateway"))
+    assert models == []
+    assert status["reachable"] is False
+    assert str(status_code) in status["error"]
+
+
+@pytest.mark.asyncio
+async def test_model_discovery_uses_configured_gateway_timeout(monkeypatch):
+    original_client = httpx.AsyncClient
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"data":[]})
+
+    def client_factory(*, timeout):
+        seen["timeout"] = timeout
+        return original_client(transport=httpx.MockTransport(handler), timeout=timeout)
+
+    monkeypatch.setattr(gateway.httpx, "AsyncClient", client_factory)
+    models, status = await gateway._fetch_connection_models(_connection("gateway"))
+    assert seen["timeout"] == 7.0
+    assert models == []
+    assert status["reachable"] is True
+
+
+@pytest.mark.asyncio
+async def test_model_discovery_timeout_is_reported_as_unreachable(monkeypatch):
+    original_client = httpx.AsyncClient
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("simulated timeout", request=request)
+
+    def client_factory(*, timeout):
+        return original_client(transport=httpx.MockTransport(handler), timeout=timeout)
+
+    monkeypatch.setattr(gateway.httpx, "AsyncClient", client_factory)
+    models, status = await gateway._fetch_connection_models(_connection("gateway"))
+    assert models == []
+    assert status["reachable"] is False
+    assert "simulated timeout" in status["error"] or "ReadTimeout" in status["error"]
+
+
+@pytest.mark.asyncio
+async def test_completion_rejects_malformed_response_body(monkeypatch):
+    original_client = httpx.AsyncClient
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"choices": []})
+
+    def client_factory(*, timeout):
+        return original_client(transport=httpx.MockTransport(handler), timeout=timeout)
+
+    monkeypatch.setattr(gateway.httpx, "AsyncClient", client_factory)
+    with pytest.raises(gateway.GatewayError, match="invalid chat-completion response"):
+        await gateway._post_completion(_connection("gateway"), "model-a", "system", "user", 32)
+
+
+@pytest.mark.asyncio
+async def test_gateway_qualified_model_pins_exact_connection(monkeypatch):
+    connections = [_connection("first", 1), _connection("second", 2)]
+    monkeypatch.setattr(gateway, "_connections", lambda: connections)
+    post = AsyncMock(return_value={"content":"ok"})
+    monkeypatch.setattr(gateway, "_post_completion", post)
+
+    result = await gateway.complete(
+        model="second::exact-model",
+        system="system",
+        user="user",
+    )
+    assert result["content"] == "ok"
+    assert post.await_count == 1
+    assert post.await_args.args[0].id == "second"
+    assert post.await_args.args[1] == "exact-model"
