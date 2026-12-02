@@ -357,9 +357,9 @@ function App() {
             {!sidebarCollapsed && <div className="sidebar-section-label">CONNECTION</div>}
             <SidebarAccordion icon={<Cpu size={15} />} title="Model gateway"
               expanded={expanded.models} onToggle={() => sidebarCollapsed ? goTo("settings") : toggleSection("models")}
-              collapsed={sidebarCollapsed} badge={gatewayChecking ? "…" : statusLoadFailed ? "?" : gatewayReady ? String(status?.gateway?.ready_models == null ? "—" : status.gateway.ready_models) : gatewayConfigured ? "!" : "off"}>
+              collapsed={sidebarCollapsed} badge={gatewayChecking ? "…" : statusLoadFailed ? "?" : gatewayReachable ? String(status?.gateway?.ready_models == null ? "—" : status.gateway.ready_models) : gatewayConfigured ? "!" : "off"}>
               <SidebarLeaf
-                label={gatewayChecking ? "Checking gateway" : statusLoadFailed ? "Status unavailable" : gatewayReady ? "Gateway online" : gatewayConfigured ? "Gateway unreachable" : "Gateway not configured"}
+                label={gatewayChecking ? "Checking gateway" : statusLoadFailed ? "Status unavailable" : gatewayReachable ? "Gateway online" : gatewayConfigured ? "Gateway unreachable" : "Gateway not configured"}
                 detail={gatewayDetail}
                 onClick={() => goTo("settings")}
               />
@@ -400,7 +400,7 @@ function App() {
           <section className={`chat-scroll ${currentRun ? "has-result" : ""}`}>
             <div className="chat-content">
               {!currentRun ? <div className="welcome-block">
-                <div className="welcome-kicker"><span className={`welcome-pulse ${gatewayReady ? "is-online" : ""}`} /> PRIVATE MODEL WORKSPACE</div>
+                <div className="welcome-kicker"><span className={`welcome-pulse ${gatewayReachable ? "is-online" : ""}`} /> AI CODING WORKFLOW</div>
                 <h1>What are we working on?</h1>
                 <p className="welcome-description">A clear space to think, build and bring your models together.</p>
               </div> : <>
@@ -483,7 +483,7 @@ function App() {
               <div className="inspector-label">CONNECTION</div>
               <div className="inspector-facts">
                 <div><span>Gateway</span><strong className={`inspector-gateway ${gatewayStatus}`}>{gatewayLabel}</strong></div>
-                <div><span>Available models</span><strong>{status?.gateway?.ready_models == null ? "—" : status.gateway.ready_models}</strong></div>
+                <div><span>Reported ready</span><strong>{status?.gateway?.ready_models == null ? "—" : status.gateway.ready_models}</strong></div>
                 <div><span>Web search</span><strong>{searchConfigured ? "Available" : "Not configured"}</strong></div>
               </div>
               <button className="drawer-inline-link" onClick={() => { void refresh(); }}>Refresh connection <RefreshCw size={12} /></button>
@@ -585,7 +585,7 @@ function App() {
         {view === "settings" && <div className="page-wrap"><section className="content-view">
           <div className="page-heading"><div className="eyebrow">CONFIGURATION</div><h1>Settings</h1><p>Manage server-side model gateway configuration and review the current connection state.</p></div>
           <div className="settings-grid">
-            <div className="settings-card"><div className="settings-card-head"><div className="info-icon"><Network size={16} /></div><div><h3>Model gateway</h3><span>{gatewayDetail}</span></div><span className={`connection-pill ${gatewayStatus}`}><i />{gatewayLabel}</span></div><div className="settings-details"><div><span>Base URL</span><code>{status?.gateway?.configured === true ? "Configured server-side" : status?.gateway?.configured === false ? "Not configured" : "Configuration unknown"}</code></div><div><span>Reported ready</span><strong>{status?.gateway?.ready_models == null ? "—" : status.gateway.ready_models}</strong></div><div><span>API key</span><strong>Stored in .env, not the browser</strong></div></div><p className="settings-help">Set <code>FLEEDAI_GATEWAY_API_KEY</code> in the root <code>.env</code> file to the unified key from your local gateway. Never put provider keys in this app.</p></div>
+            <div className="settings-card"><div className="settings-card-head"><div className="info-icon"><Network size={16} /></div><div><h3>Model gateway</h3><span>{gatewayDetail}</span></div><span className={`connection-pill ${gatewayStatus}`}><i />{gatewayLabel}</span></div><div className="settings-details"><div><span>Base URL</span><code>{status?.gateway?.configured === true ? "Configured server-side" : status?.gateway?.configured === false ? "Not configured" : "Configuration unknown"}</code></div><div><span>Reported ready</span><strong>{status?.gateway?.ready_models == null ? "—" : status.gateway.ready_models}</strong></div><div><span>Credentials</span><strong>Server-side only</strong></div></div><p className="settings-help">Configure <code>FLEEDAI_GATEWAYS_JSON</code> and referenced provider key variables in the server environment. Credentials stay on the server and are never sent to the browser.</p></div>
             <div className="settings-card"><div className="settings-card-head"><div className="info-icon"><Search size={16} /></div><div><h3>Web search</h3><span>{searchConfigured ? "SearXNG endpoint configured" : "Optional connector"}</span></div><span className={`connection-pill ${searchConfigured ? "online" : "offline"}`}><i />{searchConfigured ? "Configured" : "Off"}</span></div><p className="settings-help">Set <code>FLEEDAI_SEARXNG_URL</code> to an existing SearXNG base URL in <code>.env</code>. The Web search composer control becomes available when this connector is configured.</p></div>
             <div className="settings-card"><div className="settings-card-head"><div className="info-icon"><LockKeyhole size={16} /></div><div><h3>Privacy boundaries</h3><span>Current safeguards</span></div><ShieldCheck className="verified-icon" size={17} /></div><ul className="privacy-list"><li><CheckCircle2 size={14} /> Workspace access is controlled by the deployment</li><li><CheckCircle2 size={14} /> Original archive never enters model prompts</li><li><CheckCircle2 size={14} /> Pending memories are excluded by default</li><li><CheckCircle2 size={14} /> External use requires explicit approval and task opt-in</li></ul></div>
             <div className="settings-card"><div className="settings-card-head"><div className="info-icon"><Database size={16} /></div><div><h3>Storage</h3><span>PostgreSQL + pgvector</span></div></div><p className="settings-help">Task runs, imported text and memory review state are stored in PostgreSQL. The vector extension is enabled; semantic embeddings are not yet generated.</p></div>
