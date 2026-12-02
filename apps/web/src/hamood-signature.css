@@ -423,3 +423,73 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .instance-row .profile-copy small { color: #858590; }
 .sidebar-runtime { margin-top: 2px; }
 .sidebar-runtime .sidebar-accordion-trigger { min-height: 36px; }
+
+
+
+/* Fleed 2026 — Operator interaction finish. Keep operational data crisp. */
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  .sidebar, .topbar {
+    -webkit-backdrop-filter: blur(34px) saturate(1.42) contrast(1.025);
+    backdrop-filter: blur(34px) saturate(1.42) contrast(1.025);
+  }
+  .sidebar-view-link, .accordion-trigger, .sidebar-accordion-trigger,
+  .recent-run, .sidebar-leaf, .model-select, .quick-search-button, .tool-pill,
+  .mode-select button, .starter-prompts > button, .history-row,
+  .memory-actions button, .run-workers details, .run-sources a {
+    transition: color .2s ease, background .24s ease, border-color .24s ease,
+      box-shadow .24s ease, transform .32s cubic-bezier(.2,1.12,.32,1);
+  }
+  .sidebar-view-link:hover, .accordion-trigger:hover, .sidebar-accordion-trigger:hover,
+  .recent-run:hover, .sidebar-leaf:hover:not(:disabled), .starter-prompts > button:hover,
+  .history-row:hover, .memory-actions button:hover, .run-sources a:hover {
+    transform: translateY(-1px);
+  }
+  .sidebar-view-link:active, .model-select:active, .quick-search-button:active,
+  .tool-pill:active, .starter-prompts > button:active, .history-row:active {
+    transform: scale(.985); transition-duration: .09s;
+  }
+  .chat-composer {
+    -webkit-backdrop-filter: blur(32px) saturate(1.38);
+    backdrop-filter: blur(32px) saturate(1.38);
+    transition: border-color .24s ease, box-shadow .28s ease, background .24s ease,
+      transform .34s cubic-bezier(.2,1.12,.32,1);
+  }
+  .chat-composer:focus-within {
+    transform: translateY(-1px);
+    box-shadow: 0 18px 58px rgba(0,0,0,.38), 0 0 0 3px rgba(167,171,194,.09),
+      inset 0 1px rgba(255,255,255,.07);
+  }
+  .model-menu, .search-dialog {
+    -webkit-backdrop-filter: blur(36px) saturate(1.4);
+    backdrop-filter: blur(36px) saturate(1.4);
+  }
+  .search-overlay { -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+  .history-row:hover, .settings-card:hover, .memory-card:hover, .import-card:hover {
+    border-color: rgba(167,171,194,.25);
+    box-shadow: 0 12px 34px rgba(0,0,0,.20), inset 0 1px rgba(255,255,255,.04);
+  }
+  .send-button:hover:not(:disabled), .upload-button:hover {
+    transform: translateY(-1.5px) scale(1.015);
+    box-shadow: 0 8px 24px rgba(0,0,0,.28);
+  }
+  .send-button:active:not(:disabled), .upload-button:active {
+    transform: scale(.96); transition-duration: .09s;
+  }
+  .sidebar-view-mark { filter: drop-shadow(0 0 7px rgba(167,171,194,.35)); }
+  .view, .page-wrap { animation: operator-page-arrive .42s cubic-bezier(.2,1,.28,1) both; }
+}
+@keyframes operator-page-arrive {
+  from { opacity: 0; translate: 0 7px; }
+  to { opacity: 1; translate: 0 0; }
+}
+button, a, input, textarea, select { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+::selection { background: rgba(167,171,194,.38); color: #fff; }
+@media (prefers-reduced-transparency: reduce) {
+  .sidebar, .topbar, .chat-composer, .model-menu, .search-dialog {
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+    background: #19191d;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .view, .page-wrap { animation: none !important; }
+}
