@@ -44,6 +44,8 @@ The following are **not shipped yet** and must not be presented as available unt
 
 See [the implementation issue](https://github.com/fl33d/fleedai/issues/7) and [the technical foundation proposal](docs/CODE-TECHNICAL-FOUNDATION-2026-12.md).
 
+**Intended application hostname:** `https://code.fleed.app`. It is not live as part of this change. Move the hostname only after the verified identity, workspace authorization, GitHub repository permissions, Access policy and rollback gates in the technical foundation are complete. Keep the existing protected entry point in place until then.
+
 ## Architecture today
 
 ```text
