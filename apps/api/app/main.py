@@ -104,7 +104,7 @@ async def status() -> dict[str, Any]:
     ready_models = sum(1 for model in models if model.get("available") is True)
     unverified_models = sum(1 for model in models if model.get("available") is None)
     return {
-        "app": "FleedAI",
+        "app": "Code",
         "database": "connected",
         "gateway": {
             "configured": registry["configured"],
