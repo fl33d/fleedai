@@ -2,23 +2,24 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Archive, ArrowDown, ArrowRight, Check,
   CheckCircle2, ChevronDown, ChevronRight, Clock3, Cpu, Database,
-  FileUp, Fingerprint, Globe2, Layers3, LockKeyhole, Menu,
-  MessageSquare, Network, Paperclip, PanelLeftClose,
+  FileUp, Fingerprint, Globe2, Layers3, LockKeyhole, PanelRightOpen,
+  MessageSquare, Network, PanelLeftClose,
   PanelLeftOpen, Pin, Plus, RefreshCw, Search, Send, Settings2,
   ShieldCheck, Workflow, X,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { api, type MemoryItem, type RunResult } from "./api";
+import { api, type GatewayStatus, type MemoryItem, type ModelCard, type RunResult } from "./api";
 
-type View = "chat" | "runs" | "memory" | "settings";
+type View = "chat" | "runs" | "memory" | "models" | "settings";
 type Mode = "quick" | "normal" | "deep";
 type SearchItem = { label: string; meta: string; view?: View; run?: RunResult };
 
 const viewItems: Array<{ id: View; label: string; icon: typeof MessageSquare }> = [
-  { id: "chat", label: "Chat", icon: MessageSquare },
-  { id: "runs", label: "Run history", icon: Clock3 },
-  { id: "memory", label: "Memory & imports", icon: Database },
+  { id: "chat", label: "Workbench", icon: MessageSquare },
+  { id: "runs", label: "All tasks", icon: Clock3 },
+  { id: "memory", label: "Knowledge", icon: Database },
+  { id: "models", label: "Models", icon: Cpu },
   { id: "settings", label: "Settings", icon: Settings2 },
 ];
 
@@ -30,39 +31,98 @@ function App() {
   const [includeMemory, setIncludeMemory] = useState(false);
   const [searchRequested, setSearchRequested] = useState(false);
   const [status, setStatus] = useState<any>(null);
+  const [statusLoadFailed, setStatusLoadFailed] = useState(false);
   const [runs, setRuns] = useState<RunResult[]>([]);
   const [memories, setMemories] = useState<MemoryItem[]>([]);
   const [imports, setImports] = useState<any[]>([]);
+  const [modelCatalog, setModelCatalog] = useState<ModelCard[]>([]);
+  const [modelGateways, setModelGateways] = useState<GatewayStatus[]>([]);
+  const [modelCatalogLoading, setModelCatalogLoading] = useState(false);
+  const [modelSearch, setModelSearch] = useState("");
+  const [modelFilters, setModelFilters] = useState<string[]>([]);
+  const [minimumContext, setMinimumContext] = useState("0");
   const [currentRun, setCurrentRun] = useState<RunResult | null>(null);
   const [running, setRunning] = useState(false);
   const [busyImport, setBusyImport] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [mobileNav, setMobileNav] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const [rightPanelOpen, setRightPanelOpen] = useState(false);
   const [expanded, setExpanded] = useState({ recents: true, folders: false, workspaces: false, models: false, knowledge: false });
   const [pinned, setPinned] = useState<string[]>([]);
 
-  const gatewayReady = Boolean(status?.gateway?.reachable);
+  const gatewayReachable = status?.gateway?.reachable === true;
+  const gatewayConfigured = status?.gateway?.configured === true;
+  const gatewayChecking = status === null && !statusLoadFailed;
+  const gatewayStatus = gatewayChecking
+    ? "checking"
+    : statusLoadFailed || status?.gateway?.reachable == null
+      ? "unknown"
+      : gatewayReachable
+        ? "online"
+        : gatewayConfigured
+          ? "offline"
+          : "unconfigured";
+  const gatewayLabel = gatewayChecking
+    ? "Checking"
+    : statusLoadFailed || status?.gateway?.reachable == null
+      ? "Status unknown"
+      : gatewayReachable
+        ? status?.gateway?.ready_models == null
+          ? "Catalogue reachable"
+          : String(status.gateway.ready_models) + " reported ready"
+        : gatewayConfigured
+          ? "Unreachable"
+          : "Not configured";
+  const gatewayDetail = gatewayChecking
+    ? "Checking the configured gateway endpoints"
+    : statusLoadFailed || status?.gateway?.reachable == null
+      ? "The gateway state could not be verified"
+      : gatewayReachable
+        ? status?.gateway?.ready_models == null
+          ? String(status?.gateway?.catalogued_models ?? 0) + " models catalogued; readiness unverified"
+          : String(status.gateway.ready_models) + " models reported ready"
+        : gatewayConfigured
+          ? "Configured, but no endpoint is reachable"
+          : "No model gateway is configured";
   const searchConfigured = Boolean(status?.search?.configured);
   const pendingCount = memories.length;
+  const visibleModels = modelCatalog.filter((model) => {
+    const search = modelSearch.trim().toLowerCase();
+    const matchesSearch = !search || [
+      model.name, model.model_id, model.provider, model.gateway_name, model.execution_status,
+    ].some((value) => String(value || "").toLowerCase().includes(search));
+    const matchesCapabilities = modelFilters.every((capability) => model.capabilities.includes(capability));
+    const minimum = Number(minimumContext);
+    const matchesContext = !minimum || (model.context_length ?? 0) >= minimum;
+    return matchesSearch && matchesCapabilities && matchesContext;
+  });
+  const readyModelCount = modelCatalog.filter((model) => model.available === true).length;
+  const unverifiedModelCount = modelCatalog.filter((model) => model.available === null).length;
+  const reachableGatewayCount = modelGateways.filter((gateway) => gateway.reachable).length;
 
   async function refresh() {
-    try {
-      const [nextStatus, nextRuns, nextMemories, nextImports] = await Promise.all([
-        api.status(), api.runs(), api.memories("pending"), api.imports(),
-      ]);
-      setStatus(nextStatus);
-      setRuns(nextRuns.data);
-      setMemories(nextMemories.data);
-      setImports(nextImports.data);
-      setError("");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not connect to the local API");
+    const [statusResult, runsResult, memoriesResult, importsResult] = await Promise.allSettled([
+      api.status(), api.runs(), api.memories("pending"), api.imports(),
+    ]);
+    const failures: string[] = [];
+    if (statusResult.status === "fulfilled") {
+      setStatus(statusResult.value);
+      setStatusLoadFailed(false);
+    } else {
+      setStatusLoadFailed(true);
+      failures.push("Connection status could not be refreshed");
     }
+    if (runsResult.status === "fulfilled") setRuns(runsResult.value.data);
+    else failures.push("Task history could not be refreshed");
+    if (memoriesResult.status === "fulfilled") setMemories(memoriesResult.value.data);
+    else failures.push("Knowledge items could not be refreshed");
+    if (importsResult.status === "fulfilled") setImports(importsResult.value.data);
+    else failures.push("Imports could not be refreshed");
+    setError(failures.length ? failures.join(" · ") : "");
   }
 
   useEffect(() => {
@@ -70,6 +130,22 @@ function App() {
     const timer = window.setInterval(() => void refresh(), 12000);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (view !== "models") return;
+    let cancelled = false;
+    setModelCatalogLoading(true);
+    api.models().then((registry) => {
+      if (cancelled) return;
+      setModelCatalog(registry.data || []);
+      setModelGateways(registry.gateways || []);
+    }).catch((e) => {
+      if (!cancelled) setError(e instanceof Error ? e.message : "Could not load the model catalogue");
+    }).finally(() => {
+      if (!cancelled) setModelCatalogLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [view]);
 
   useEffect(() => {
     try {
@@ -93,8 +169,9 @@ function App() {
       }
       if (event.key === "Escape") {
         setSearchOpen(false);
-        setModelMenuOpen(false);
+        setRightPanelOpen(false);
         setMobileNav(false);
+        if (window.matchMedia("(max-width: 760px)").matches) setSidebarCollapsed(true);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -105,7 +182,8 @@ function App() {
     setView(nextView);
     setMobileNav(false);
     setSearchOpen(false);
-    setModelMenuOpen(false);
+    setRightPanelOpen(false);
+    if (window.matchMedia("(max-width: 760px)").matches) setSidebarCollapsed(true);
   }
 
   function newChat() {
@@ -185,13 +263,13 @@ function App() {
     { label: "New chat", meta: "Start a task", view: "chat" },
     { label: "Run history", meta: "Past tasks", view: "runs" },
     { label: "Memory & imports", meta: "Context library", view: "memory" },
+    { label: "Model pool", meta: "Connected model catalogue", view: "models" },
     { label: "Settings", meta: "Gateway and privacy", view: "settings" },
     ...runs.map((run) => ({ label: run.prompt, meta: `${run.mode} · ${run.status}`, run })),
   ], [runs]);
   const filteredSearchItems = searchItems.filter((item) => `${item.label} ${item.meta}`.toLowerCase().includes(query.toLowerCase())).slice(0, 10);
   const pinnedRuns = runs.filter((run) => pinned.includes(run.id));
   const recentRuns = runs.filter((run) => !pinned.includes(run.id)).slice(0, 8);
-  const activeLabel = viewItems.find((item) => item.id === view)?.label ?? "New chat";
 
   function chooseSearchItem(item: SearchItem) {
     if (item.run) openRun(item.run);
@@ -200,27 +278,31 @@ function App() {
 
   return (
     <div className={`app-shell ${sidebarCollapsed ? "sidebar-is-collapsed" : ""}`}>
-      {mobileNav && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setMobileNav(false)} />}
+      {mobileNav && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => { setMobileNav(false); setSidebarCollapsed(true); }} />}
 
       <aside className={`sidebar ${mobileNav ? "sidebar-open" : ""} ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
         <div className="sidebar-inner">
           <div className="brand-row">
             <button className="brand-lockup" onClick={newChat} aria-label="New chat home">
-              {!sidebarCollapsed && <span className="brand-word">fleedai</span>}
+              {!sidebarCollapsed && <span className="brand-word">Code</span>}
             </button>
-            <button className="icon-button sidebar-collapse" onClick={() => setSidebarCollapsed((value) => !value)} aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}>
+            <button className="icon-button sidebar-collapse" onClick={() => {
+              const opening = sidebarCollapsed;
+              setSidebarCollapsed(!sidebarCollapsed);
+              setMobileNav(window.matchMedia("(max-width: 760px)").matches && opening);
+            }} aria-label={sidebarCollapsed ? "Expand dock" : "Collapse dock"} title={sidebarCollapsed ? "Expand dock" : "Collapse dock"}>
               {sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
             </button>
-            <button className="icon-button mobile-close" onClick={() => setMobileNav(false)} aria-label="Close menu"><X size={17} /></button>
+            <button className="icon-button mobile-close" onClick={() => { setSidebarCollapsed(true); setMobileNav(false); }} aria-label="Collapse dock"><X size={17} /></button>
           </div>
 
           <div className="sidebar-actions">
-            <button className="new-chat-button" onClick={newChat} title="New chat">
-              <Plus size={16} /><span>New chat</span>
+            <button className="new-chat-button" onClick={newChat} title="New task">
+              <Plus size={16} /><span>New task</span>
               {!sidebarCollapsed && <kbd>⌘ N</kbd>}
             </button>
             <button className="quick-search-button" onClick={() => { setSearchOpen(true); setQuery(""); }} title="Quick search">
-              <Search size={15} /><span>Quick search...</span>
+              <Search size={15} /><span>Search tasks...</span>
               {!sidebarCollapsed && <kbd>Ctrl K</kbd>}
             </button>
           </div>
@@ -248,9 +330,9 @@ function App() {
           </div>
 
           <div className="sidebar-section sidebar-recents">
-            <button className="accordion-trigger" aria-expanded={expanded.recents} onClick={() => toggleSection("recents")} title="Recents">
+            <button className="accordion-trigger" aria-expanded={expanded.recents} onClick={() => sidebarCollapsed ? goTo("runs") : toggleSection("recents")} title="Recent tasks">
               <Clock3 className="collapsed-recents-icon" size={15} />
-              <span className="accordion-title">Recents</span>
+              <span className="accordion-title">Recent tasks</span>
               {!sidebarCollapsed && <ChevronRight className={`accordion-chevron ${expanded.recents ? "is-open" : ""}`} size={13} />}
             </button>
             {!sidebarCollapsed && <div className={`accordion-content ${expanded.recents ? "is-open" : ""}`}>
@@ -261,34 +343,34 @@ function App() {
                     {pinnedRuns.map((run) => <RecentRun key={run.id} run={run} pinned onOpen={() => openRun(run)} onPin={() => togglePinned(run)} />)}
                   </ul>
                 </>}
-                <div className="nested-label">RECENT CHATS</div>
+                <div className="nested-label">TASK HISTORY</div>
                 <ul className="chat-tree-list">
                   {recentRuns.map((run) => <RecentRun key={run.id} run={run} pinned={false} onOpen={() => openRun(run)} onPin={() => togglePinned(run)} />)}
                 </ul>
-                {runs.length === 0 && <p className="sidebar-empty">Your chats will appear here.</p>}
+                {runs.length === 0 && <p className="sidebar-empty">Completed tasks will appear here.</p>}
               </div>
             </div>}
           </div>
 
           {!sidebarCollapsed && <div className="sidebar-divider" />}
           <div className="sidebar-section sidebar-runtime">
-            {!sidebarCollapsed && <div className="sidebar-section-label">RUNTIME</div>}
+            {!sidebarCollapsed && <div className="sidebar-section-label">CONNECTION</div>}
             <SidebarAccordion icon={<Cpu size={15} />} title="Model gateway"
-              expanded={expanded.models} onToggle={() => toggleSection("models")}
-              collapsed={sidebarCollapsed} badge={gatewayReady ? String(status?.gateway?.ready_models ?? 0) : "off"}>
+              expanded={expanded.models} onToggle={() => sidebarCollapsed ? goTo("settings") : toggleSection("models")}
+              collapsed={sidebarCollapsed} badge={gatewayChecking ? "…" : statusLoadFailed ? "?" : gatewayReady ? String(status?.gateway?.ready_models == null ? "—" : status.gateway.ready_models) : gatewayConfigured ? "!" : "off"}>
               <SidebarLeaf
-                label={gatewayReady ? "Gateway online" : "Gateway offline"}
-                detail={gatewayReady ? `${status?.gateway?.ready_models ?? 0} models ready` : "Check connection settings"}
+                label={gatewayChecking ? "Checking gateway" : statusLoadFailed ? "Status unavailable" : gatewayReady ? "Gateway online" : gatewayConfigured ? "Gateway unreachable" : "Gateway not configured"}
+                detail={gatewayDetail}
                 onClick={() => goTo("settings")}
               />
             </SidebarAccordion>
           </div>
 
           <div className="sidebar-bottom">
-            <div className={`profile-row instance-row ${sidebarCollapsed ? "profile-row-compact" : ""}`} aria-label="Local FleedAI instance">
+            <button className={`profile-row instance-row ${sidebarCollapsed ? "profile-row-compact" : ""}`} onClick={() => goTo("settings")} aria-label="Open settings" title="Workspace settings">
               <ShieldCheck className="profile-settings-icon" size={16} />
-              {!sidebarCollapsed && <span className="profile-copy"><strong>Local instance</strong><small>Private workspace</small></span>}
-            </div>
+              {!sidebarCollapsed && <span className="profile-copy"><strong>Workspace</strong><small>Current workspace</small></span>}
+            </button>
           </div>
         </div>
       </aside>
@@ -296,45 +378,31 @@ function App() {
       <main className="main-area">
         <header className="topbar">
           <div className="topbar-left">
-            <button className="icon-button desktop-rail-toggle" onClick={() => setSidebarCollapsed((value) => !value)} aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}>{sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}</button>
-            <button className="icon-button mobile-menu" onClick={() => { setSidebarCollapsed(false); setMobileNav(true); }} aria-label="Open menu"><Menu size={18} /></button>
-            <span className="topbar-context">{activeLabel.toUpperCase()}</span>
-          </div>
-          <div className="topbar-center">
-            <div className="model-select-wrap">
-              <button className={`model-select ${modelMenuOpen ? "is-open" : ""}`} onClick={() => setModelMenuOpen((value) => !value)} aria-expanded={modelMenuOpen}>
-                <span className="model-select-copy"><strong>Model routing</strong><small>{strategyLabel(strategy)}</small></span>
-                <ChevronDown size={14} />
-              </button>
-              {modelMenuOpen && <div className="model-menu" role="menu">
-                <div className="model-menu-heading">ROUTING STRATEGY</div>
-                {(["smart", "balanced", "fast"] as const).map((option) => <button key={option} className={strategy === option ? "selected" : ""} role="menuitem" onClick={() => { setStrategy(option); setModelMenuOpen(false); }}>
-                  <span><strong>{strategyLabel(option)}</strong><small>{strategyDescription(option)}</small></span>
-                  {strategy === option && <Check size={15} />}
-                </button>)}
-                <div className="model-menu-footer">{gatewayReady ? `${status?.gateway?.ready_models ?? 0} models ready through gateway` : "Gateway is not connected"}</div>
-              </div>}
+            <div className="workspace-breadcrumb">
+              <span className="breadcrumb-root">Code</span>
+              <ChevronRight size={13} />
+              <span className="breadcrumb-current">{currentRun ? currentRun.prompt : view === "chat" ? "New task" : viewItems.find((item) => item.id === view)?.label}</span>
             </div>
           </div>
           <div className="topbar-right">
-            <div className={`connection-pill ${gatewayReady ? "online" : "offline"}`}><i />{gatewayReady ? `${status.gateway.ready_models} ready` : "Gateway offline"}</div>
-            <button className="icon-button refresh-button" onClick={() => void refresh()} title="Refresh status" aria-label="Refresh status"><RefreshCw size={15} /></button>
+            <div className={`connection-pill ${gatewayStatus}`} aria-live="polite" title={gatewayDetail}><i />{gatewayLabel}</div>
+            {view === "chat" && <button className={`icon-button inspector-trigger ${rightPanelOpen ? "is-active" : ""}`} onClick={() => setRightPanelOpen((value) => !value)} aria-label={rightPanelOpen ? "Close workspace panel" : "Open workspace panel"} aria-expanded={rightPanelOpen} title="Workspace controls">
+              <PanelRightOpen size={16} />
+            </button>}
+
           </div>
         </header>
 
         {error && <div className="global-alert alert-error"><X size={15} /><span>{error}</span><button onClick={() => setError("")} aria-label="Dismiss error"><X size={14} /></button></div>}
         {notice && <div className="global-alert alert-notice"><Check size={15} /><span>{notice}</span><button onClick={() => setNotice("")} aria-label="Dismiss notice"><X size={14} /></button></div>}
 
-        {view === "chat" && <div className="chat-layout">
+        {view === "chat" && <div className={`chat-layout ${currentRun ? "has-run" : "is-empty"}`}>
           <section className={`chat-scroll ${currentRun ? "has-result" : ""}`}>
             <div className="chat-content">
               {!currentRun ? <div className="welcome-block">
-                <h1>What can we work on?</h1>
-                <div className="starter-prompts">
-                  <button onClick={() => setPrompt("Research this topic and give me a concise, sourced explanation: ")}><Search size={15} /><span><strong>Research something</strong><small>Explore a question with sources</small></span><ArrowRight size={14} /></button>
-                  <button onClick={() => setPrompt("Help me plan this project, break it into milestones and identify risks: ")}><Workflow size={15} /><span><strong>Plan a project</strong><small>Turn an idea into clear steps</small></span><ArrowRight size={14} /></button>
-                  <button onClick={() => setPrompt("Review this code for correctness, maintainability and potential issues: ")}><Layers3 size={15} /><span><strong>Review some code</strong><small>Analyse implementation and trade-offs</small></span><ArrowRight size={14} /></button>
-                </div>
+                <div className="welcome-kicker"><span className={`welcome-pulse ${gatewayReady ? "is-online" : ""}`} /> PRIVATE MODEL WORKSPACE</div>
+                <h1>What are we working on?</h1>
+                <p className="welcome-description">A clear space to think, build and bring your models together.</p>
               </div> : <>
                 <div className="conversation-prompt"><div><span className="message-role">YOU</span><p>{currentRun.prompt}</p></div></div>
                 <RunPanel run={currentRun} />
@@ -344,29 +412,114 @@ function App() {
 
           <div className="composer-dock">
             <form className="chat-composer" onSubmit={(event) => { event.preventDefault(); void submitTask(); }}>
-              <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void submitTask(); } }} placeholder="Message..." rows={2} aria-label="Message" />
+              <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void submitTask(); } }} placeholder="Describe the task you want to work on..." rows={2} aria-label="Message" />
               <div className="composer-toolbar">
                 <div className="composer-tools">
-                  <button type="button" className="tool-pill disabled-tool" disabled title="File attachments are not connected to task runs yet"><Paperclip size={14} /><span>Attach</span></button>
-                  <button type="button" className={`tool-pill ${searchRequested ? "tool-pill-active" : ""} ${!searchConfigured ? "tool-pill-unavailable" : ""}`} onClick={() => searchConfigured ? setSearchRequested((value) => !value) : goTo("settings")} title={searchConfigured ? "Ask the coordinator to use configured web search" : "Configure SearXNG in settings first"}><Globe2 size={14} /><span>Web search</span>{searchConfigured && <span className="tool-state-dot" />}</button>
-                  <label className={`tool-pill memory-pill ${includeMemory ? "tool-pill-active" : ""}`} title="Only reviewed memories approved for external model use are eligible"><Fingerprint size={14} /><span>Memory</span><input type="checkbox" checked={includeMemory} onChange={(event) => setIncludeMemory(event.target.checked)} /></label>
+                  <button type="button" className="tool-pill composer-options" onClick={() => setRightPanelOpen(true)} aria-label="Open task options">
+                    <Settings2 size={14} /><span>Options</span>
+                  </button>
+                  {searchRequested && <span className="active-context-tag"><Globe2 size={11} /> Web</span>}
+                  {includeMemory && <span className="active-context-tag"><Fingerprint size={11} /> Memory</span>}
                 </div>
                 <div className="composer-submit-side">
-                  <div className="mode-select" role="group" aria-label="Run mode">
-                    {(["quick", "normal", "deep"] as Mode[]).map((item) => <button type="button" key={item} className={mode === item ? "selected" : ""} onClick={() => setMode(item)}>{item[0].toUpperCase() + item.slice(1)}</button>)}
-                  </div>
+                  <span className="composer-hint">⌘ + Enter</span>
                   <button className="send-button" type="submit" disabled={!prompt.trim() || running} aria-label={running ? "Task running" : "Send message"}>
                     {running ? <span className="spinner" /> : <Send size={15} />}
                   </button>
                 </div>
               </div>
             </form>
-            <div className="composer-disclaimer"><span>Ctrl + Enter to run</span></div>
+            <div className="composer-disclaimer"><span>Private by default</span></div>
           </div>
+
+          {rightPanelOpen && <button className="inspector-scrim" onClick={() => setRightPanelOpen(false)} aria-label="Close workspace panel" />}
+          <aside className={`workspace-inspector ${rightPanelOpen ? "is-open" : ""}`} aria-label="Workspace controls" aria-hidden={!rightPanelOpen}>
+            <div className="drawer-head">
+              <div><div className="inspector-topline">WORKSPACE</div><h2>Controls &amp; context</h2></div>
+              <button className="icon-button inspector-close" onClick={() => setRightPanelOpen(false)} aria-label="Close workspace panel"><X size={16} /></button>
+            </div>
+
+            <section className="inspector-section drawer-run-settings">
+              <div className="inspector-label">RUN SETTINGS</div>
+              <div className="drawer-setting-block">
+                <span className="drawer-setting-title">Execution mode</span>
+                <div className="drawer-mode-select" role="group" aria-label="Execution mode">
+                  {(["quick", "normal", "deep"] as Mode[]).map((item) => <button type="button" key={item} className={mode === item ? "selected" : ""} onClick={() => setMode(item)}>{item[0].toUpperCase() + item.slice(1)}</button>)}
+                </div>
+              </div>
+              <div className="drawer-setting-block">
+                <span className="drawer-setting-title">Model routing</span>
+                <div className="drawer-routing-list">
+                  {(["smart", "balanced", "fast"] as const).map((option) => <button type="button" key={option} className={strategy === option ? "selected" : ""} onClick={() => setStrategy(option)}>
+                    <span><strong>{strategyLabel(option)}</strong><small>{strategyDescription(option)}</small></span>
+                    {strategy === option && <Check size={14} />}
+                  </button>)}
+                </div>
+              </div>
+              <div className="drawer-toggle-list">
+                <label className={`drawer-toggle-row ${searchRequested ? "is-enabled" : ""}`}>
+                  <span className="drawer-toggle-copy"><strong>Web search</strong><small>{searchConfigured ? "Use the configured search service" : "Not configured in this workspace"}</small></span>
+                  <input type="checkbox" checked={searchRequested} disabled={!searchConfigured} onChange={(event) => setSearchRequested(event.target.checked)} />
+                </label>
+                {!searchConfigured && <button className="drawer-inline-link" onClick={() => goTo("settings")}>Configure web search <ArrowRight size={12} /></button>}
+                <label className={`drawer-toggle-row ${includeMemory ? "is-enabled" : ""}`}>
+                  <span className="drawer-toggle-copy"><strong>Approved memory</strong><small>Only reviewed memories approved for model use</small></span>
+                  <input type="checkbox" checked={includeMemory} onChange={(event) => setIncludeMemory(event.target.checked)} />
+                </label>
+              </div>
+            </section>
+            <div className="inspector-topline inspector-context-label"><span>SESSION CONTEXT</span><span className="inspector-local"><LockKeyhole size={11} /> SESSION</span></div>
+
+            <section className="inspector-section">
+              <div className="inspector-label">WORKSPACE</div>
+              <div className="inspector-workspace">
+                <span className="inspector-workspace-icon"><Layers3 size={15} /></span>
+                <span className="inspector-workspace-copy"><strong>Code</strong><small>Workspace</small></span>
+                <span className="inspector-private-mark"><ShieldCheck size={13} /></span>
+              </div>
+            </section>
+
+            <section className="inspector-section">
+              <div className="inspector-label">CONNECTION</div>
+              <div className="inspector-facts">
+                <div><span>Gateway</span><strong className={`inspector-gateway ${gatewayStatus}`}>{gatewayLabel}</strong></div>
+                <div><span>Available models</span><strong>{status?.gateway?.ready_models == null ? "—" : status.gateway.ready_models}</strong></div>
+                <div><span>Web search</span><strong>{searchConfigured ? "Available" : "Not configured"}</strong></div>
+              </div>
+              <button className="drawer-inline-link" onClick={() => { void refresh(); }}>Refresh connection <RefreshCw size={12} /></button>
+            </section>
+
+            <section className="inspector-section inspector-lineage">
+              <div className="inspector-label inspector-label-with-count"><span>LINEAGE</span><span>{currentRun?.worker_results?.length ?? 0}</span></div>
+              {currentRun?.worker_results?.length ? <div className="inspector-agent-list">
+                {currentRun.worker_results.map((worker, index) => <div className="inspector-agent" key={`${worker.worker}-${index}`}>
+                  <span className="inspector-agent-mark"><Workflow size={13} /></span>
+                  <span className="inspector-agent-copy"><strong>{worker.worker}</strong><small>{[worker.model, worker.provider || worker.gateway].filter(Boolean).join(" · ") || "Model details unavailable"}</small></span>
+                  <span className="inspector-agent-state"><Check size={11} /></span>
+                </div>)}
+              </div> : <div className="inspector-empty">
+                <span className="inspector-empty-mark"><Workflow size={14} /></span>
+                <strong>{currentRun?.mode === "quick" ? "Single-model run" : currentRun ? "No worker responses" : "No workers assigned"}</strong>
+                <p>{currentRun?.mode === "quick" ? "Quick mode uses one model response without worker assignments." : currentRun ? "No worker results were returned for this task." : "Worker contributions appear here after a multi-model task."}</p>
+              </div>}
+            </section>
+
+            <section className="inspector-section inspector-process">
+              <div className="inspector-label">PROCESS</div>
+              {currentRun?.events?.length ? <div className="inspector-process-list">
+                {currentRun.events.map((event, index) => <div className="inspector-process-row" key={`${event.stage}-${index}`}>
+                  <span className={`inspector-process-dot ${event.status}`} />
+                  <span><strong>{event.stage}</strong><small>{event.detail}</small></span>
+                </div>)}
+              </div> : <p className="inspector-process-empty">Run stages and model assignments will appear here after a task.</p>}
+            </section>
+
+            <div className="inspector-footer"><ShieldCheck size={13} /><span>Workspace</span><span>·</span><span>API connection</span></div>
+          </aside>
         </div>}
 
         {view === "runs" && <div className="page-wrap"><section className="content-view">
-          <div className="page-heading"><div className="eyebrow">ACTIVITY</div><h1>Run history</h1><p>Past tasks and their worker contributions, stored in your local database.</p></div>
+          <div className="page-heading"><div className="eyebrow">ACTIVITY</div><h1>All tasks</h1><p>Completed tasks, model contributions and final responses saved on this machine.</p></div>
           <div className="history-list">{runs.length ? runs.map((run) => <button className="history-row" key={run.id} onClick={() => openRun(run)}><div className="history-icon"><Workflow size={16} /></div><div className="history-copy"><strong>{run.prompt.slice(0, 110)}</strong><span>{run.mode} · {new Date(run.created_at || Date.now()).toLocaleString()}</span></div><span className={`status-tag ${run.status}`}>{run.status}</span><ArrowRight size={15} /></button>) : <EmptyState title="No runs yet" text="Your completed tasks will appear here." />}</div>
         </section></div>}
 
@@ -379,13 +532,63 @@ function App() {
           {imports.length > 0 && <div className="section-block"><div className="section-heading"><div><div className="eyebrow">SOURCE ARCHIVES</div><h2>Imported exports</h2></div></div><div className="history-list">{imports.map((item) => <div className="history-row static-row" key={item.id}><div className="history-icon"><Archive size={16} /></div><div className="history-copy"><strong>{item.filename}</strong><span>{item.conversation_count} conversations · {item.message_count} messages</span></div><span className="status-tag completed">Local</span></div>)}</div></div>}
         </section></div>}
 
+        {view === "models" && <div className="page-wrap"><section className="content-view">
+          <div className="page-heading"><div className="eyebrow">MODEL ROUTING</div><h1>Model pool</h1><p>One catalogue across connected gateways. Capability and provider details are shown only when reported.</p></div>
+          <div className="model-pool-stats">
+            <div className="stat-card"><span>Catalogued</span><strong>{modelCatalog.length}</strong><small>Listed by connected gateways</small></div>
+            <div className="stat-card"><span>Reported ready</span><strong>{readyModelCount}</strong><small>{unverifiedModelCount} with unknown readiness</small></div>
+            <div className="stat-card"><span>Connections</span><strong>{reachableGatewayCount}/{modelGateways.length}</strong><small>Reachable gateways</small></div>
+          </div>
+          <div className="model-pool-connections">
+            {modelGateways.map((gateway) => <div className="model-gateway-row" key={gateway.id}>
+              <span className={gateway.reachable ? "gateway-dot online" : "gateway-dot"} />
+              <div><strong>{gateway.name}</strong><small>{gateway.id} · {gateway.model_count} catalogued</small></div>
+              <span className="model-gateway-state">{gateway.reachable ? "Reachable" : !gateway.enabled ? "Disabled" : !gateway.configured ? "Credential missing" : gateway.error || "Unreachable"}</span>
+            </div>)}
+          </div>
+          <div className="model-pool-toolbar">
+            <input value={modelSearch} onChange={(event) => setModelSearch(event.target.value)} placeholder="Search models or providers..." aria-label="Search model catalogue" />
+            <div className="model-filter-group">
+              <button type="button" className={modelFilters.includes("vision") ? "active" : ""} onClick={() => setModelFilters((items) => items.includes("vision") ? items.filter((item) => item !== "vision") : [...items, "vision"])}>Vision</button>
+              <button type="button" className={modelFilters.includes("tools") ? "active" : ""} onClick={() => setModelFilters((items) => items.includes("tools") ? items.filter((item) => item !== "tools") : [...items, "tools"])}>Tools</button>
+              <select value={minimumContext} onChange={(event) => setMinimumContext(event.target.value)} aria-label="Minimum context length">
+                <option value="0">Any context</option>
+                <option value="32768">32K+</option>
+                <option value="131072">128K+</option>
+                <option value="1048576">1M+</option>
+              </select>
+            </div>
+          </div>
+          <div className="model-pool-results-head"><strong>{visibleModels.length} of {modelCatalog.length} shown models</strong><button type="button" onClick={() => { setModelFilters([]); setMinimumContext("0"); setModelSearch(""); }}>Clear filters</button></div>
+          {modelCatalogLoading ? <EmptyState title="Loading model catalogue" text="Discovering models across configured gateways." /> : visibleModels.length ? <div className="model-catalog-list">
+            {visibleModels.map((model) => <article className="model-catalog-card" key={model.id}>
+              <div className="model-catalog-main">
+                <div><strong>{model.name}</strong><small>{model.provider} · {model.gateway_name}</small></div>
+                <span className={`model-status ${model.available === true ? "available" : model.available === false ? "unavailable" : "unknown"}`}>{model.available === true ? "Reported ready" : model.available === false ? (model.execution_status || "Unavailable") : "Readiness unknown"}</span>
+              </div>
+              <div className="model-catalog-meta">
+                {model.context_length ? <span>{formatContext(model.context_length)} context</span> : <span>Context unknown</span>}
+                {model.capabilities.map((capability) => <span key={capability}>{capability}</span>)}
+                {model.reliability_score !== undefined && <span>Reliability {formatScore(model.reliability_score)}</span>}
+                {model.speed_score !== undefined && <span>Speed {formatScore(model.speed_score)}</span>}
+                {model.intelligence_score !== undefined && <span>Intelligence {formatScore(model.intelligence_score)}</span>}
+                {model.score !== undefined && <span>Score {formatScore(model.score)}</span>}
+                {model.limits !== undefined && <span>Limits {formatModelMeta(model.limits)}</span>}
+                {model.pricing !== undefined && <span>Pricing {formatModelMeta(model.pricing)}</span>}
+              </div>
+              <div className="model-catalog-id">{model.id}</div>
+            </article>)}
+          </div> : <EmptyState title="No models match these filters" text="Change the search or capability filters to see more models." />}
+        </section></div>}
+
+
         {view === "settings" && <div className="page-wrap"><section className="content-view">
-          <div className="page-heading"><div className="eyebrow">CONFIGURATION</div><h1>Settings</h1><p>This app runs on your machine. Model providers are reached only through the gateway you configure.</p></div>
+          <div className="page-heading"><div className="eyebrow">CONFIGURATION</div><h1>Settings</h1><p>Manage server-side model gateway configuration and review the current connection state.</p></div>
           <div className="settings-grid">
-            <div className="settings-card"><div className="settings-card-head"><div className="info-icon"><Network size={16} /></div><div><h3>Model gateway</h3><span>{gatewayReady ? "Connected to a local-compatible endpoint" : "Not configured yet"}</span></div><span className={`connection-pill ${gatewayReady ? "online" : "offline"}`}><i />{gatewayReady ? "Online" : "Offline"}</span></div><div className="settings-details"><div><span>Base URL</span><code>{status?.gateway?.configured ? "Configured in .env" : "http://host.docker.internal:3001/v1"}</code></div><div><span>Ready models</span><strong>{status?.gateway?.ready_models ?? 0}</strong></div><div><span>API key</span><strong>Stored in .env, not the browser</strong></div></div><p className="settings-help">Set <code>FLEEDAI_GATEWAY_API_KEY</code> in the root <code>.env</code> file to the unified key from your local gateway. Never put provider keys in this app.</p></div>
+            <div className="settings-card"><div className="settings-card-head"><div className="info-icon"><Network size={16} /></div><div><h3>Model gateway</h3><span>{gatewayDetail}</span></div><span className={`connection-pill ${gatewayStatus}`}><i />{gatewayLabel}</span></div><div className="settings-details"><div><span>Base URL</span><code>{status?.gateway?.configured === true ? "Configured server-side" : status?.gateway?.configured === false ? "Not configured" : "Configuration unknown"}</code></div><div><span>Reported ready</span><strong>{status?.gateway?.ready_models == null ? "—" : status.gateway.ready_models}</strong></div><div><span>API key</span><strong>Stored in .env, not the browser</strong></div></div><p className="settings-help">Set <code>FLEEDAI_GATEWAY_API_KEY</code> in the root <code>.env</code> file to the unified key from your local gateway. Never put provider keys in this app.</p></div>
             <div className="settings-card"><div className="settings-card-head"><div className="info-icon"><Search size={16} /></div><div><h3>Web search</h3><span>{searchConfigured ? "SearXNG endpoint configured" : "Optional connector"}</span></div><span className={`connection-pill ${searchConfigured ? "online" : "offline"}`}><i />{searchConfigured ? "Configured" : "Off"}</span></div><p className="settings-help">Set <code>FLEEDAI_SEARXNG_URL</code> to an existing SearXNG base URL in <code>.env</code>. The Web search composer control becomes available when this connector is configured.</p></div>
-            <div className="settings-card"><div className="settings-card-head"><div className="info-icon"><LockKeyhole size={16} /></div><div><h3>Privacy boundaries</h3><span>Current safeguards</span></div><ShieldCheck className="verified-icon" size={17} /></div><ul className="privacy-list"><li><CheckCircle2 size={14} /> Bound to 127.0.0.1 only</li><li><CheckCircle2 size={14} /> Original export never enters prompts</li><li><CheckCircle2 size={14} /> Pending memories are local-only</li><li><CheckCircle2 size={14} /> External memory requires explicit approval and task opt-in</li></ul></div>
-            <div className="settings-card"><div className="settings-card-head"><div className="info-icon"><Database size={16} /></div><div><h3>Storage</h3><span>PostgreSQL + pgvector</span></div></div><p className="settings-help">Task runs, imported text and memory review state are stored in the local Docker volume. The vector extension is enabled; semantic embeddings are not generated until an embedding model and vector size are deliberately selected.</p></div>
+            <div className="settings-card"><div className="settings-card-head"><div className="info-icon"><LockKeyhole size={16} /></div><div><h3>Privacy boundaries</h3><span>Current safeguards</span></div><ShieldCheck className="verified-icon" size={17} /></div><ul className="privacy-list"><li><CheckCircle2 size={14} /> Workspace access is controlled by the deployment</li><li><CheckCircle2 size={14} /> Original archive never enters model prompts</li><li><CheckCircle2 size={14} /> Pending memories are excluded by default</li><li><CheckCircle2 size={14} /> External use requires explicit approval and task opt-in</li></ul></div>
+            <div className="settings-card"><div className="settings-card-head"><div className="info-icon"><Database size={16} /></div><div><h3>Storage</h3><span>PostgreSQL + pgvector</span></div></div><p className="settings-help">Task runs, imported text and memory review state are stored in PostgreSQL. The vector extension is enabled; semantic embeddings are not yet generated.</p></div>
           </div>
         </section></div>}
 
@@ -445,10 +648,36 @@ function renderableMarkdown(value: string) {
 }
 
 function RunPanel({ run }: { run: RunResult }) {
-  return <section className="run-panel"><div className="run-panel-head"><div><div className="eyebrow">TASK RESULT · {run.mode.toUpperCase()}</div><h2>{run.status === "completed" ? "Completed" : "Task needs attention"}</h2></div><span className={`status-tag ${run.status}`}>{run.status}</span></div>
-    {run.answer ? <div className="answer-body"><ReactMarkdown remarkPlugins={[remarkGfm]}>{renderableMarkdown(run.answer)}</ReactMarkdown></div> : <p className="run-error">{run.error || "No response was returned."}</p>}
-    {run.events?.length > 0 && <div className="event-strip">{run.events.map((event, index) => <span key={`${event.stage}-${index}`}><CheckCircle2 size={12} />{event.stage}</span>)}</div>}
-    {run.worker_results?.length > 0 && <div className="run-workers"><h3>Worker contributions</h3>{run.worker_results.map((worker, index) => <details key={`${worker.worker}-${index}`}><summary><span className="worker-dot" /><strong>{worker.worker}</strong><span>{worker.model || "Routed model"}</span><ChevronDown size={13} /></summary><p>{worker.output}</p></details>)}</div>}
+  return <section className="run-panel">
+    <div className="run-panel-head">
+      <div><div className="eyebrow">TASK RESULT · {run.mode.toUpperCase()}</div><h2>{run.status === "completed" ? "Task completed" : "Task needs attention"}</h2></div>
+      <span className={`status-tag ${run.status}`}>{run.status}</span>
+    </div>
+
+    {run.worker_results?.length > 0 && <section className="run-workers">
+      <div className="team-heading"><div><div className="eyebrow">AGENT CONTRIBUTIONS</div><h3>Worker outputs</h3></div><span>{run.worker_results.length} contributors</span></div>
+      <div className="agent-feed">
+        {run.worker_results.map((worker, index) => <article className="agent-message" key={`${worker.worker}-${index}`}>
+          <div className="agent-message-head">
+            <span className="agent-avatar"><Workflow size={14} /></span>
+            <span className="agent-identity"><strong>{worker.worker}</strong><small>{[worker.model, worker.provider || worker.gateway].filter(Boolean).join(" · ") || "Model details unavailable"}</small></span>
+            <span className="agent-message-state"><CheckCircle2 size={11} /> Returned</span>
+          </div>
+          {worker.assignment && <p className="worker-assignment">{worker.assignment}</p>}
+          <div className="worker-output"><ReactMarkdown remarkPlugins={[remarkGfm]}>{renderableMarkdown(worker.output)}</ReactMarkdown></div>
+        </article>)}
+      </div>
+    </section>}
+
+    <section className="final-response-card">
+      <div className="final-response-head">
+        <span className="final-response-mark"><Layers3 size={14} /></span>
+        <span><strong>Code</strong><small>Combined response</small></span>
+        <span className="final-response-label">FINAL</span>
+      </div>
+      {run.answer ? <div className="answer-body"><ReactMarkdown remarkPlugins={[remarkGfm]}>{renderableMarkdown(run.answer)}</ReactMarkdown></div> : <p className="run-error">{run.error || "No response was returned."}</p>}
+    </section>
+
     {run.sources?.length > 0 && <div className="run-sources"><h3>Sources</h3>{run.sources.map((source, index) => <a key={`${source.url}-${index}`} href={source.url} target="_blank" rel="noreferrer"><Globe2 size={12} />{source.title}<ArrowDown size={11} /></a>)}</div>}
     {run.critique && <details className="critic-details"><summary>Critic review <ChevronDown size={13} /></summary><p>{run.critique}</p></details>}
   </section>;
