@@ -255,3 +255,41 @@ def test_ranker_does_not_compare_metrics_across_gateways():
         "first-low-score",
         "second-high-score",
     ]
+
+
+def test_model_normalisation_ignores_non_finite_context_length():
+    connection = load_gateway_connections(
+        '[{"id":"gateway","base_url":"https://example.com/v1"}]',
+        "",
+        "",
+        environ={},
+    )[0]
+    model = normalise_model(
+        connection,
+        {"id":"model-with-invalid-context","context_length":float("inf")},
+        0,
+    )
+    assert model is not None
+    assert model["context_length"] is None
+
+
+def test_model_normalisation_uses_explicit_provider_before_metadata():
+    connection = load_gateway_connections(
+        '[{"id":"gateway","base_url":"https://example.com/v1"}]',
+        "",
+        "",
+        environ={},
+    )[0]
+    model = normalise_model(
+        connection,
+        {
+            "id":"model-a",
+            "provider_id":"explicit-provider",
+            "provider_name":"Explicit provider",
+            "metadata":{"provider_id":"metadata-provider","provider":"Metadata provider"},
+        },
+        0,
+    )
+    assert model is not None
+    assert model["provider_id"] == "explicit-provider"
+    assert model["provider"] == "Explicit provider"
