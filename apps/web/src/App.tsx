@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Archive, ArrowDown, ArrowRight, Check,
   CheckCircle2, ChevronDown, ChevronRight, Clock3, Cpu, Database,
@@ -53,6 +53,8 @@ function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [rightPanelOpen, setRightPanelOpen] = useState(false);
+  const inspectorRef = useRef<HTMLElement | null>(null);
+  const previousInspectorFocusRef = useRef<HTMLElement | null>(null);
   const [expanded, setExpanded] = useState({ recents: true, folders: false, workspaces: false, models: false, knowledge: false });
   const [pinned, setPinned] = useState<string[]>([]);
 
@@ -181,6 +183,44 @@ function App() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
+
+  useEffect(() => {
+    if (!rightPanelOpen) return;
+    const panel = inspectorRef.current;
+    if (!panel) return;
+
+    previousInspectorFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    panel.querySelector<HTMLElement>(".inspector-close")?.focus({ preventScroll: true });
+
+    const onPanelKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Tab") return;
+      const focusable = Array.from(panel.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+      )).filter((element) => element.offsetParent !== null);
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+
+      if (!first || !last) {
+        event.preventDefault();
+        panel.focus();
+      } else if (event.shiftKey && (document.activeElement === first || document.activeElement === panel)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    panel.addEventListener("keydown", onPanelKeyDown);
+    return () => {
+      panel.removeEventListener("keydown", onPanelKeyDown);
+      const returnFocus = previousInspectorFocusRef.current;
+      previousInspectorFocusRef.current = null;
+      if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
+    };
+  }, [rightPanelOpen]);
 
   function goTo(nextView: View) {
     setView(nextView);
@@ -370,12 +410,6 @@ function App() {
             </SidebarAccordion>
           </div>
 
-          <div className="sidebar-bottom">
-            <button className={`profile-row instance-row ${sidebarCollapsed ? "profile-row-compact" : ""}`} onClick={() => goTo("settings")} aria-label="Open settings" title="Workspace settings">
-              <ShieldCheck className="profile-settings-icon" size={16} />
-              {!sidebarCollapsed && <span className="profile-copy"><strong>Workspace</strong><small>Current workspace</small></span>}
-            </button>
-          </div>
         </div>
       </aside>
 
@@ -390,7 +424,7 @@ function App() {
           </div>
           <div className="topbar-right">
             <div className={`connection-pill ${gatewayStatus}`} aria-live="polite" title={gatewayDetail}><i />{gatewayLabel}</div>
-            {view === "chat" && <button className={`icon-button inspector-trigger ${rightPanelOpen ? "is-active" : ""}`} onClick={() => setRightPanelOpen((value) => !value)} aria-label={rightPanelOpen ? "Close workspace panel" : "Open workspace panel"} aria-expanded={rightPanelOpen} title="Workspace controls">
+            {view === "chat" && <button className={`icon-button inspector-trigger ${rightPanelOpen ? "is-active" : ""}`} onClick={() => setRightPanelOpen((value) => !value)} aria-label={rightPanelOpen ? "Close task controls" : "Open task controls"} aria-expanded={rightPanelOpen} aria-controls="task-controls" title="Task controls">
               <PanelRightOpen size={16} />
             </button>}
 
@@ -404,9 +438,13 @@ function App() {
           <section className={`chat-scroll ${currentRun ? "has-result" : ""}`}>
             <div className="chat-content">
               {!currentRun ? <div className="welcome-block">
-                <div className="welcome-kicker"><span className={`welcome-pulse ${gatewayReachable ? "is-online" : ""}`} /> AI CODING WORKFLOW</div>
-                <h1>What are we working on?</h1>
-                <p className="welcome-description">A clear space to think, build and bring your models together.</p>
+                <div className="welcome-kicker">
+                  <span className={"welcome-pulse" + (gatewayReachable ? " is-online" : "")} aria-hidden="true" />
+                  <span>AI CODING WORKFLOW</span>
+                  <span className="welcome-status">IDE · In progress</span>
+                </div>
+                <h1>What are we building?</h1>
+                <p className="welcome-description">Describe a coding problem. Code breaks down the work, routes it across configured models and brings the responses together.</p>
               </div> : <>
                 <div className="conversation-prompt"><div><span className="message-role">YOU</span><p>{currentRun.prompt}</p></div></div>
                 <RunPanel run={currentRun} />
@@ -416,7 +454,7 @@ function App() {
 
           <div className="composer-dock">
             <form className="chat-composer" onSubmit={(event) => { event.preventDefault(); void submitTask(); }}>
-              <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void submitTask(); } }} placeholder="Describe the task you want to work on..." rows={2} aria-label="Message" />
+              <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void submitTask(); } }} placeholder="Describe a coding task, bug or implementation idea..." rows={2} aria-label="Message" />
               <div className="composer-toolbar">
                 <div className="composer-tools">
                   <button type="button" className="tool-pill composer-options" onClick={() => setRightPanelOpen(true)} aria-label="Open task options">
@@ -433,14 +471,17 @@ function App() {
                 </div>
               </div>
             </form>
-            <div className="composer-disclaimer"><span>Private by default</span></div>
+            <div className="composer-disclaimer"><span>Responses only · no repository files are changed</span></div>
           </div>
 
-          {rightPanelOpen && <button className="inspector-scrim" onClick={() => setRightPanelOpen(false)} aria-label="Close workspace panel" />}
-          <aside className={`workspace-inspector ${rightPanelOpen ? "is-open" : ""}`} aria-label="Workspace controls" aria-hidden={!rightPanelOpen}>
+          {rightPanelOpen && <button className="inspector-scrim" onClick={() => setRightPanelOpen(false)} aria-label="Close task controls" />}
+          <aside
+            ref={inspectorRef}
+            id="task-controls"
+            className={`workspace-inspector ${rightPanelOpen ? "is-open" : ""}`} aria-label="Task controls" aria-hidden={!rightPanelOpen} aria-modal={rightPanelOpen} aria-labelledby="inspector-heading" role="dialog" tabIndex={-1}>
             <div className="drawer-head">
-              <div><div className="inspector-topline">WORKSPACE</div><h2>Controls &amp; context</h2></div>
-              <button className="icon-button inspector-close" onClick={() => setRightPanelOpen(false)} aria-label="Close workspace panel"><X size={16} /></button>
+              <div><div className="inspector-topline">TASK CONTROLS</div><h2 id="inspector-heading">Options</h2></div>
+              <button className="icon-button inspector-close" onClick={() => setRightPanelOpen(false)} aria-label="Close task controls"><X size={16} /></button>
             </div>
 
             <section className="inspector-section drawer-run-settings">
@@ -472,17 +513,6 @@ function App() {
                 </label>
               </div>
             </section>
-            <div className="inspector-topline inspector-context-label"><span>SESSION CONTEXT</span><span className="inspector-local"><LockKeyhole size={11} /> SESSION</span></div>
-
-            <section className="inspector-section">
-              <div className="inspector-label">WORKSPACE</div>
-              <div className="inspector-workspace">
-                <span className="inspector-workspace-icon"><Layers3 size={15} /></span>
-                <span className="inspector-workspace-copy"><strong>Code</strong><small>Workspace</small></span>
-                <span className="inspector-private-mark"><ShieldCheck size={13} /></span>
-              </div>
-            </section>
-
             <section className="inspector-section">
               <div className="inspector-label">CONNECTION</div>
               <div className="inspector-facts">
@@ -518,12 +548,11 @@ function App() {
               </div> : <p className="inspector-process-empty">Run stages and model assignments will appear here after a task.</p>}
             </section>
 
-            <div className="inspector-footer"><ShieldCheck size={13} /><span>Workspace</span><span>·</span><span>API connection</span></div>
           </aside>
         </div>}
 
         {view === "runs" && <div className="page-wrap"><section className="content-view">
-          <div className="page-heading"><div className="eyebrow">ACTIVITY</div><h1>All tasks</h1><p>Completed tasks, model contributions and final responses saved on this machine.</p></div>
+          <div className="page-heading"><div className="eyebrow">ACTIVITY</div><h1>All tasks</h1><p>Completed task runs, model contributions and their combined responses.</p></div>
           <div className="history-list">{runs.length ? runs.map((run) => <button className="history-row" key={run.id} onClick={() => openRun(run)}><div className="history-icon"><Workflow size={16} /></div><div className="history-copy"><strong>{run.prompt.slice(0, 110)}</strong><span>{run.mode} · {new Date(run.created_at || Date.now()).toLocaleString()}</span></div><span className={`status-tag ${run.status}`}>{run.status}</span><ArrowRight size={15} /></button>) : <EmptyState title="No runs yet" text="Your completed tasks will appear here." />}</div>
         </section></div>}
 
@@ -654,7 +683,7 @@ function formatContext(value: number) {
 }
 
 function formatScore(value: number) {
-  return String(Math.round(value <= 1 ? value * 100 : value));
+  return String(value);
 }
 
 function formatModelMeta(value: Record<string, unknown> | string | number) {
