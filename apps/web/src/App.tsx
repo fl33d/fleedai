@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { api, type GatewayStatus, type MemoryItem, type ModelCard, type RunResult } from "./api";
+import { api, type GatewayStatus, type MemoryItem, type ModelCard, type RunResult, type StatusResponse } from "./api";
 
 type View = "chat" | "runs" | "memory" | "models" | "settings";
 type Mode = "quick" | "normal" | "deep";
@@ -30,7 +30,7 @@ function App() {
   const [prompt, setPrompt] = useState("");
   const [includeMemory, setIncludeMemory] = useState(false);
   const [searchRequested, setSearchRequested] = useState(false);
-  const [status, setStatus] = useState<any>(null);
+  const [status, setStatus] = useState<StatusResponse | null>(null);
   const [statusLoadFailed, setStatusLoadFailed] = useState(false);
   const [runs, setRuns] = useState<RunResult[]>([]);
   const [memories, setMemories] = useState<MemoryItem[]>([]);
@@ -38,6 +38,7 @@ function App() {
   const [modelCatalog, setModelCatalog] = useState<ModelCard[]>([]);
   const [modelGateways, setModelGateways] = useState<GatewayStatus[]>([]);
   const [modelCatalogLoading, setModelCatalogLoading] = useState(false);
+  const [modelCatalogError, setModelCatalogError] = useState("");
   const [modelSearch, setModelSearch] = useState("");
   const [modelFilters, setModelFilters] = useState<string[]>([]);
   const [minimumContext, setMinimumContext] = useState("0");
@@ -135,12 +136,14 @@ function App() {
     if (view !== "models") return;
     let cancelled = false;
     setModelCatalogLoading(true);
+    setModelCatalogError("");
     api.models().then((registry) => {
       if (cancelled) return;
       setModelCatalog(registry.data || []);
       setModelGateways(registry.gateways || []);
+      setModelCatalogError("");
     }).catch((e) => {
-      if (!cancelled) setError(e instanceof Error ? e.message : "Could not load the model catalogue");
+      if (!cancelled) setModelCatalogError(e instanceof Error ? e.message : "Could not load the model catalogue");
     }).finally(() => {
       if (!cancelled) setModelCatalogLoading(false);
     });
@@ -560,7 +563,7 @@ function App() {
             </div>
           </div>
           <div className="model-pool-results-head"><strong>{visibleModels.length} of {modelCatalog.length} shown models</strong><button type="button" onClick={() => { setModelFilters([]); setMinimumContext("0"); setModelSearch(""); }}>Clear filters</button></div>
-          {modelCatalogLoading ? <EmptyState title="Loading model catalogue" text="Discovering models across configured gateways." /> : visibleModels.length ? <div className="model-catalog-list">
+          {modelCatalogLoading ? <EmptyState title="Loading model catalogue" text="Discovering models across configured gateways." /> : modelCatalogError ? <EmptyState title="Catalogue unavailable" text={modelCatalogError} /> : visibleModels.length ? <div className="model-catalog-list">
             {visibleModels.map((model) => <article className="model-catalog-card" key={model.id}>
               <div className="model-catalog-main">
                 <div><strong>{model.name}</strong><small>{model.provider} · {model.gateway_name}</small></div>
