@@ -204,7 +204,7 @@ def normalise_model(connection: GatewayConnection, raw: dict[str, Any], index: i
     context_length = None
     for key in ("context_length", "context_window", "max_context_window", "max_context_length"):
         value = raw.get(key)
-        if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0:
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(float(value)) and value > 0:
             context_length = int(value)
             break
 
