@@ -120,3 +120,29 @@ async def test_explicit_model_fallback_does_not_retry_same_route(monkeypatch):
     )
     assert result["content"] == "ok"
     assert post.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_unverified_catalogue_model_can_be_pinned_across_multiple_gateways(monkeypatch):
+    connections = [_connection("first", 1), _connection("second", 2)]
+    registry = {
+        "configured": True,
+        "gateways": [],
+        "data": [
+            {"id":"first::model-a","model_id":"model-a","gateway_id":"first","available":None,"gateway_priority":1,"catalog_index":0},
+            {"id":"second::model-b","model_id":"model-b","gateway_id":"second","available":None,"gateway_priority":2,"catalog_index":1},
+        ],
+    }
+
+    async def get_registry():
+        return registry
+
+    monkeypatch.setattr(gateway, "_connections", lambda: connections)
+    monkeypatch.setattr(gateway, "get_model_registry", get_registry)
+    post = AsyncMock(return_value={"content":"ok"})
+    monkeypatch.setattr(gateway, "_post_completion", post)
+
+    result = await gateway.complete(model="model-a", system="s", user="u")
+    assert result["content"] == "ok"
+    assert post.await_count == 1
+    assert post.await_args.args[0].id == "first"
