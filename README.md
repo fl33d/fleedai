@@ -46,6 +46,14 @@ See [the implementation issue](https://github.com/fl33d/fleedai/issues/7) and [t
 
 **Intended application hostname:** `https://code.fleed.app`. It is not live as part of this change. Move the hostname only after the verified identity, workspace authorization, GitHub repository permissions, Access policy and rollback gates in the technical foundation are complete. Keep the existing protected entry point in place until then.
 
+## Hosting and model access
+
+Code is being built **hosted-first**. The normal path is a browser app operated by Fleed: users should not need to run a local model server, install FreeLLMAPI, self-host the gateway or supply provider API keys just to start using Code. Local and self-hosted connections are optional capabilities for a later phase, not the default setup.
+
+The hosted service is intended to offer a curated set of genuinely no-cost model routes through Fleed-managed gateways where provider terms and quotas allow. A model appearing in a catalogue does not prove that it is free, unlimited or currently usable. Code must show the actual route and any known limits, and apply account/workspace rate limits and usage controls before opening the hosted gateway to the public.
+
+This is product direction, not a claim that public accounts or a public free-model service have shipped. The current deployment is still a protected single-instance application; it is not ready for public multi-user access until identity, workspace isolation and usage-abuse controls are implemented.
+
 ## Architecture today
 
 ```text
