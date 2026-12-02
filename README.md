@@ -1,217 +1,150 @@
-# fleedai
+# Code
 
-**A private, local-first multi-model AI platform.** One interface; multiple independent workers; one controlled orchestration layer.
+**An AI-first software-development workflow.**
 
-fleedai is designed to plan a task, assign separate pieces of work to suitable models, compare their contributions, optionally critique the result, and synthesise a final answer. It does not send your whole conversation archive to every model.
+Code is being built around a complete development loop: understand a project, plan work, coordinate models and agents, propose real changes, inspect the diff, verify the result, and deliver through a branch or pull request.
 
-## Languages and technologies
+It is not intended to be a generic chatbot, a model marketplace, or simply an in-browser editor. The editor/IDE is one part of the workflow and remains in progress.
 
-- **Python** — FastAPI backend, orchestration, import pipeline and data access.
-- **TypeScript** — React frontend components and application logic.
-- **CSS** — frontend styling.
-- **HTML** — frontend document shell.
-- **YAML** — Docker Compose configuration.
+> **Current status:** the repository contains an early multi-model orchestration application and a workbench UI. It does not yet implement the complete repository-aware coding workflow described above. This README separates available functionality from planned work.
 
-## Current build status
+## Current implementation
 
-This starter is the first implementation scaffold, not a finished production platform. The four ZIP-importer tests pass, and the Compose/Python/frontend manifests parse. Locally verified on CachyOS with Docker Compose: the API and PostgreSQL are healthy, FreeLLMAPI is reachable, model discovery works, and an end-to-end chat response has been returned through the Kilo route. The API currently returns a run after the bounded workflow finishes; live token-by-token progress and resumable checkpoints are later work.
+- React, Vite and TypeScript frontend.
+- FastAPI backend.
+- PostgreSQL with pgvector extension enabled.
+- LangGraph orchestration with bounded `quick`, `normal` and `deep` modes.
+- Provider-neutral configuration for multiple OpenAI-compatible model gateways.
+- Gateway model catalogue, reported capabilities, model metadata and bounded route fallback.
+- Recorded task runs, worker contributions, source links and critic output.
+- Optional SearXNG-backed web research.
+- ChatGPT ZIP import with pending memory candidates and explicit approval before selected memories can be included in a model request.
 
-- FastAPI backend with LangGraph task flow (`quick`, `normal`, `deep`).
-- React + Vite frontend with task submission, run history, gateway status and memory review.
-- FreeLLMAPI-compatible OpenAI gateway adapter.
-- Optional SearXNG search connector for researcher workers.
-- PostgreSQL with pgvector extension enabled for the later semantic-memory stage.
-- Local ChatGPT ZIP import: retains the original ZIP under `private/`, indexes text conversations, and creates **pending** memory candidates.
-- Memory candidates stay local and are never passed to an external model unless explicitly approved for external use and selected for a task.
-- Docker Compose binds the app to loopback (`127.0.0.1`) only.
+The current run endpoint waits for the bounded graph to finish before returning. Runs are persisted, but normal product conversations are not yet durable multi-turn threads. Worker contributions are completed outputs, not live agent-to-agent group chat.
 
-Not included yet: application-level user authentication, Tailscale access, durable graph checkpoints, a model-specific quotas dashboard, automatic memory embeddings, or a public production deployment. The current remote entry point is protected at the edge by Cloudflare Access; that does not replace application-level authentication. Do not create a public bypass or expose the local service ports directly.
+## Product direction
 
-## Architecture
+The target experience is a quiet, focused workspace:
+
+- A compact universal dock that expands when needed.
+- A central conversation and coding surface.
+- A contextual right inspector that opens on demand.
+- A real model/gateway pool that supports the work, without turning the product into a model directory.
+- Project-aware agent sessions, inspectable patches, explicit approvals and real verification results.
+
+The following are **not shipped yet** and must not be presented as available until implemented:
+
+- Application identity, accounts and workspace-level authorization.
+- User-owned projects and selected GitHub repository connections.
+- Durable multi-turn threads, persistent agent sessions and replayable live events.
+- Repository-reading tools and safe, bounded code changes.
+- Diff approval and branch/commit/pull-request delivery.
+- Isolated execution, interactive terminal or preview environments.
+- A genuine code editor/IDE integrated with the same project and patch history.
+
+See [the implementation issue](https://github.com/fl33d/fleedai/issues/7) and [the technical foundation proposal](https://github.com/fl33d/fleedai/blob/docs/code-technical-foundation-2026-12/docs/CODE-TECHNICAL-FOUNDATION-2026-12.md).
+
+**Intended application hostname:** `https://code.fleed.app`. It is not live as part of this change. Move the hostname only after the verified identity, workspace authorization, GitHub repository permissions, Access policy and rollback gates in the technical foundation are complete. Keep the existing protected entry point in place until then.
+
+## Hosting and model access
+
+Code is being built **hosted-first**. The normal path is a browser app operated by Fleed: users should not need to run a local model server, install FreeLLMAPI, self-host the gateway or supply provider API keys just to start using Code. Local and self-hosted connections are optional capabilities for a later phase, not the default setup.
+
+The hosted service is intended to offer a curated set of genuinely no-cost model routes through Fleed-managed gateways where provider terms and quotas allow. A model appearing in a catalogue does not prove that it is free, unlimited or currently usable. Code must show the actual route and any known limits, and apply account/workspace rate limits and usage controls before opening the hosted gateway to the public.
+
+This is product direction, not a claim that public accounts or a public free-model service have shipped. The current deployment is still a protected single-instance application; it is not ready for public multi-user access until identity, workspace isolation and usage-abuse controls are implemented.
+
+## Architecture today
 
 ```text
-Browser (127.0.0.1:3000)
-        │
-        ▼
-React UI ── /api ──► FastAPI (127.0.0.1:8000)
-                         │
-                ┌────────┼─────────┐
-                ▼        ▼         ▼
-             LangGraph  Postgres  SearXNG (optional)
-             planner    + pgvector       │
-             workers    task/memory      ▼
-             critic     records     search results
-             synthesiser
-                │
-                ▼
-       OpenAI-compatible gateway
-       (FreeLLMAPI at host:3001)
-                │
-       ┌────────┼─────────┐
-       ▼        ▼         ▼
-    enabled providers / local model endpoints
+React + TypeScript
+       │ same-origin API
+       ▼
+FastAPI
+  ├── task lifecycle (synchronous request/response today)
+  ├── LangGraph planner / workers / critic / synthesis
+  ├── gateway registry and routing
+  ├── import and memory review
+  └── optional SearXNG search
+       │
+       ├── PostgreSQL + pgvector
+       └── OpenAI-compatible model gateways
 ```
 
-**Responsibilities are separate:**
+The intended next architecture adds verified application identity, workspace-owned projects and threads, a durable worker/checkpoint/event lifecycle, selected-repository GitHub App permissions, typed repository tools, exact-diff approval and real check results. The first vertical slice should be proven on a small set of non-sensitive repositories before broader access or interactive execution is introduced.
 
-- **FreeLLMAPI** is an optional model gateway. It manages provider adapters, model routing, key storage, quota-aware fallback and its own Fusion mode.
-- **fleedai** is the orchestration and memory application. It owns task planning, independent worker assignments, bounded critique, synthesis, project context and approval rules.
+## Local development
 
-fleedai talks to any OpenAI-compatible gateway. FreeLLMAPI is the initial adapter target, not a hard dependency. It can be replaced later without rewriting the orchestration layer.
+Requirements: Docker Engine with the Compose plugin, Git and a browser.
 
-## Local prerequisites
+1. Clone the repository and copy the example environment file:
 
-- Linux (the first setup targets your CachyOS machine)
-- Docker Engine and Docker Compose plugin
-- Git
-- A browser
-
-No need to change system Python or install a model locally for the first run. The API runs in a Python 3.13 container. LangGraph supports Python 3.10+, and its current published package classifiers list through Python 3.13; using 3.13 in the container avoids coupling the service to the host's Python 3.14 installation.
-
-## First setup
-
-Run commands from your existing local repository folder. The current workspace from the earlier scaffold is `~/Roadmap/AI-Platform`; it can stay named that locally while the GitHub repository is `fleedai`.
-
-1. Copy this starter's files into the existing repository. Back up the short scaffold README before replacing it:
-
-```fish
-cd ~/Roadmap/AI-Platform
-cp README.md README.initial-scaffold.md
-```
-
-2. Extract the starter archive into that directory (adjust the download filename if your browser names it differently):
-
-```fish
-unzip -o ~/Downloads/fleedai-starter.zip -d /tmp/fleedai-starter
-cp -a /tmp/fleedai-starter/fleedai/. ~/Roadmap/AI-Platform/
-```
-
-3. Create the private folders and environment file:
-
-```fish
-mkdir -p private/import/exports private/memory private/backups
-chmod 700 private private/import private/import/exports private/memory private/backups
+```sh
 cp .env.example .env
 chmod 600 .env
 ```
 
-4. Generate a random database password and write it into `.env`. This uses OpenSSL and does not require a paid service:
+2. Set a strong database password in `.env`. For example:
 
-```fish
-set dbpass (openssl rand -hex 32)
-sed -i "s/replace-with-a-long-random-hex-value/$dbpass/" .env
+```sh
+openssl rand -hex 32
 ```
 
-5. Match the container's private-folder ownership to your Linux user:
+Copy the generated value into `POSTGRES_PASSWORD`. Set `FLEEDAI_UID` and `FLEEDAI_GID` to the host account that owns the private data directory, where needed.
 
-```fish
-id -u
-id -g
-```
+3. Start the services:
 
-Put those two numbers into `FLEEDAI_UID` and `FLEEDAI_GID` in `.env` if they are not `1000`.
-
-6. Start the local foundation:
-
-```fish
+```sh
 docker compose up -d --build
 ```
 
-Open **http://localhost:3000**. API health is available at **http://localhost:8000/health**.
+The current Compose configuration binds the web and API ports to loopback. Open `http://localhost:3000`; the health endpoint is `http://localhost:8000/health`.
 
-## Connect FreeLLMAPI
+The repository's API and web build checks run in GitHub Actions. Do not regard a successful build as proof that browser behavior, visual QA, production security, or multi-tenant isolation has been verified.
 
-FreeLLMAPI is not installed or started by this Compose file. Keep it as its own independently maintained local service, bound to `127.0.0.1:3001` as its own Compose configuration recommends.
+## Model gateways
 
-After FreeLLMAPI is installed locally, create its unified API key in its own dashboard. Put that key in `.env` as `FLEEDAI_GATEWAY_API_KEY`.
+The backend supports the legacy single-gateway configuration and the newer provider-neutral list. Gateway credentials are referenced by environment-variable name; never put credentials directly into `FLEEDAI_GATEWAYS_JSON`, code, browser state or source control.
 
-**Docker networking detail:** `host.docker.internal` points to the Docker host gateway, not the host's loopback interface. FreeLLMAPI's default `127.0.0.1` port binding therefore will not normally be reachable from the fleedai API container. On a standard Linux Docker bridge, inspect the bridge address with `ip -brief address show docker0`. If you later connect the gateway, bind its port only to that Docker bridge IP by setting `HOST_BIND` in FreeLLMAPI's own `.env` to the address shown (often `172.17.0.1`), then keep fleedai's `FLEEDAI_GATEWAY_BASE_URL` at `http://host.docker.internal:3001/v1`. Do not use `0.0.0.0` just to make this work; that can expose the gateway on every network interface. Re-check your firewall and actual bridge address before enabling the connection.
+Example `.env` configuration:
 
-Do not create or use third-party model-provider accounts unless you meet that provider's age and eligibility requirements and its current terms permit your intended use. Never evade free-tier limits or account restrictions. The gateway is deliberately optional; this first build can be started and inspected before any model provider is connected.
-
-Restart only the fleedai API after changing the key:
-
-```fish
-docker compose up -d --force-recreate api
+```dotenv
+FLEEDAI_GATEWAYS_JSON='[
+  {"id":"openrouter","base_url":"https://openrouter.ai/api/v1","api_key_env":"FLEEDAI_OPENROUTER_API_KEY","priority":10},
+  {"id":"freellmapi","base_url":"http://host.docker.internal:3001/v1","api_key_env":"FLEEDAI_FREELLMAPI_API_KEY","priority":20}
+]'
+FLEEDAI_OPENROUTER_API_KEY=
+FLEEDAI_FREELLMAPI_API_KEY=
 ```
 
-Never paste provider keys into chat or source files. Keep FreeLLMAPI's own provider credentials in its encrypted local database; fleedai only needs its local unified gateway key.
+Use endpoints that are reachable from the API container. The example is illustrative: configure only gateways you have actually installed and have credentials to use. Keep `.env` out of Git and restrict its filesystem permissions.
 
-## Search
+An upstream model appearing in a catalogue does **not** prove that inference is healthy. Code distinguishes provider-reported readiness from unknown readiness. Missing readiness metadata must not be rendered as a green/healthy state.
 
-If you already have SearXNG running on the host, set `FLEEDAI_SEARXNG_URL` in `.env` to its host-reachable base URL (for example `http://host.docker.internal:8080`) and recreate the API container. fleedai checks the SearXNG JSON search endpoint. If search is not configured, research workers will work only from the assigned task and model knowledge; the UI will show search as disconnected.
+The current model registry is configured server-side; there is not yet a UI for adding arbitrary user-managed gateway URLs. Do not solve that by accepting arbitrary base URLs in the browser: future gateway connections need credential storage, per-user ownership and SSRF protections.
 
-## Import your ChatGPT export
+## Privacy and security boundaries
 
-When the export email arrives:
+- Imported archives are not automatically sent to a model.
+- Memory candidates require review. External use requires explicit approval and selection for a task.
+- Gateway credentials remain server-side and are referenced through environment variables.
+- Repository content, issue text, model output and external search results must be treated as untrusted data.
+- The current app does not yet provide app-level user authentication or workspace tenancy.
 
-1. Open fleedai at `http://localhost:3000`.
-2. Go to **Memory** and choose the ChatGPT ZIP export.
-3. fleedai saves the unchanged ZIP under `private/import/exports/`, indexes text conversations into PostgreSQL, and creates candidate memories for review.
-4. Review each candidate. **Approve locally** keeps it on this machine. **Approve for model use** permits it to be sent to external models only when you also switch on “Include approved memory” for a task.
+Cloudflare Access can remain an additional gate for an invited pilot, but an edge-access policy is not a substitute for application identity and resource-level authorization. Do not expose the service publicly or remove the existing access policy until identity, tenancy, repository permissions, secret handling and deletion/recovery tests are in place.
 
-The importer does not call an AI provider. It does not send the archive, conversations, or pending memory candidates out of the machine. It omits assistant messages marked as internal analysis and tool-directed messages when those markers are present in the export. A ZIP already imported is detected by SHA-256 and won't be duplicated.
+At-rest encryption and backup/restore must be addressed before storing sensitive exports or repository data. The current starter does not claim application-level encryption of the database volume.
 
-**At-rest limitation:** this first build does not application-encrypt the original ZIP or PostgreSQL volume. Local file permissions and loopback-only ports are not encryption. Before importing the real archive, make sure the host storage is encrypted and set up an encrypted backup with a tested restore. Do not put the real export on an unencrypted or shared machine.
+## Cost and execution policy
 
-## Privacy model
+The first coding-workflow pilot should use repository checks on non-sensitive public repositories. Standard GitHub-hosted runners are available at no charge for public repositories; private-repository minutes follow the account's included plan allowance and billing policy. See [GitHub Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage).
 
-| Data | Default handling |
-|---|---|
-| Original ChatGPT ZIP | Local `private/import/exports/`; never sent to a model |
-| Imported conversation text | Local PostgreSQL volume |
-| Extracted memory candidates | Pending, local-only; requires review |
-| Approved local memories | Local-only; excluded from model prompts |
-| External-approved memories | Still excluded unless “Include approved memory” is selected for a task |
-| Provider keys | Stored in the separate FreeLLMAPI service; never committed to Git |
-| Task prompt | Sent to the configured gateway only when you submit a task |
+Do not run model-generated commands or untrusted repository code inside the FastAPI process, on the host, or in a shared application container. A dedicated per-job execution sandbox is a later phase and must have tested filesystem, process, network, resource and cleanup isolation. Cloudflare Containers are not treated as a free service; see [Cloudflare Containers pricing](https://developers.cloudflare.com/containers/platform/pricing/).
 
-A remote model provider receives the prompt and any explicitly included memory that passes the approval filter. Local-first does not mean that remote inference is private: check the provider's data-use policy before enabling it, and only use a provider if you are eligible under its age and account rules. Don't import passwords, access tokens, or private keys into an AI memory store.
+## Contributing and review
 
-## Modes
-
-- **Quick:** one model call, minimal overhead.
-- **Normal:** a coordinator plans distinct subtasks, up to two workers run in parallel, and a synthesiser combines their outputs.
-- **Deep:** up to three workers, one bounded critic pass, then a final synthesis. It does not loop indefinitely.
-
-Worker roles are separate model calls with task-specific context. fleedai does not intentionally forward the entire chat history or raw export to each worker. By default it uses different gateway routing strategies per role, but those strategies may still select the same underlying provider model. Pin exact, distinct model IDs in `.env` when you need guaranteed model diversity. The current first build does not yet have live run streaming, persistent chat transcripts, project isolation, or resumable graph checkpoints; these are later milestones.
-
-## Development
-
-API tests:
-
-```fish
-docker compose run --rm api pytest
-```
-
-Frontend development (from `apps/web`) can be run outside Compose with Node.js 22+:
-
-```fish
-npm install
-npm run dev
-```
-
-Set `VITE_API_BASE_URL=http://localhost:8000` in `apps/web/.env.local` when using the Vite development server.
-
-## GitHub and private access
-
-This project is maintained in the **`fl33d/fleedai`** repository. Keep `.env`, `private/`, exports, provider keys and database dumps out of Git.
-
-**Private address:** [ai.fleed.app](https://ai.fleed.app/). The hostname is routed through the existing Cloudflare Tunnel and protected by Cloudflare Access. A request without an authorised Access session is redirected to the Access sign-in page. The application itself still binds to loopback on the host; the machine and its services must be running for the address to work.
-
-Cloudflare Access is the external access gate, not application-level user authentication. Keep its policy enabled, do not add a public bypass, and do not expose ports 3000, 8000, 3001 or the database directly to the internet. The private hostname is not a public demo or a promise of production readiness.
-
-## Current limitations / next milestones
-
-1. Finish the local import and memory review loop with your real export.
-2. Connect and verify the model gateway; test one provider at a time under its current terms and quotas.
-3. Add durable run/checkpoint storage and live progress events.
-4. Add projects, scoped memory retrieval and a proper source browser.
-5. Add application-level authentication and strengthen the private remote-access model.
-6. Add user-approved backups, restore testing and then any domain/tunnel setup.
-
-No public unauthenticated deployment, paid services, automatic account creation, or quota workarounds are part of this first build. The existing Access-protected hostname is only a private entry point.
-
-## Interface design
-
-The current interface direction is the private **Operator** workbench. Its three design drafts and Cloudflare-inspired interaction principles are documented in [docs/HAMOOD-SIGNATURE-REVIEW-2026-11-29.md](docs/HAMOOD-SIGNATURE-REVIEW-2026-11-29.md). FleedAI remains local-first and Cloudflare Access protected; this visual branch does not expose it publicly.
+- Work from a feature branch.
+- Keep credentials and private data out of commits, issues and pull requests.
+- Add deterministic tests for gateway behavior; tests must not call real paid providers.
+- Make status and capability claims only when supported by actual backend state.
+- Do not merge UI or API branches solely because their isolated checks pass; test the integrated branch and its real states.

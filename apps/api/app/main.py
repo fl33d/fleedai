@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .config import settings
 from .database import engine, get_session, init_database
-from .gateway import GatewayError, GatewayNotConfigured, gateway_ready, list_ready_models
+from .gateway import GatewayError, GatewayNotConfigured, get_model_registry
 from .importer import (
     ImportValidationError,
     memory_candidates,
@@ -39,7 +39,7 @@ async def lifespan(_: FastAPI):
     await engine.dispose()
 
 
-app = FastAPI(title="FleedAI API", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Code API", version="0.1.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
@@ -71,37 +71,70 @@ def _run_json(run: TaskRun) -> dict[str, Any]:
 
 @app.get("/health")
 async def health() -> dict[str, str]:
-    return {"status": "ok", "service": "fleedai-api"}
+    return {"status": "ok", "service": "code-api"}
 
 
 @app.get("/api/status")
 async def status() -> dict[str, Any]:
-    gateway_configured = gateway_ready()
-    gateway_reachable = False
-    model_count = 0
-    gateway_error = ""
-    if gateway_configured:
-        try:
-            models = await list_ready_models()
-            gateway_reachable = True
-            model_count = len(models)
-        except GatewayError as error:
-            gateway_error = str(error)
+    try:
+        registry = await get_model_registry()
+    except GatewayError as error:
+        return {
+            "app": "Code",
+            "database": "connected",
+            "gateway": {
+                "configured": None,
+                "reachable": None,
+                "ready_models": None,
+                "catalogued_models": None,
+                "unverified_models": None,
+                "readiness_known": False,
+                "error": str(error),
+                "gateways": [],
+            },
+            "search": {"configured": bool(settings.searxng_url.strip())},
+            "privacy": {"archive_auto_shared": False},
+        }
+
+    gateways = registry["gateways"]
+    reachable = any(item["reachable"] for item in gateways)
+    errors = [f'{item["name"]}: {item["error"]}' for item in gateways if item.get("error")]
+    models = registry["data"]
+    readiness_known = any(model.get("available") is not None for model in models)
+    ready_models = sum(1 for model in models if model.get("available") is True)
+    unverified_models = sum(1 for model in models if model.get("available") is None)
     return {
-        "app": "FleedAI",
+        "app": "Code",
         "database": "connected",
-        "gateway": {"configured": gateway_configured, "reachable": gateway_reachable, "ready_models": model_count, "error": gateway_error},
+        "gateway": {
+            "configured": registry["configured"],
+            "reachable": reachable,
+            "ready_models": ready_models if readiness_known else None,
+            "catalogued_models": len(models),
+            "unverified_models": unverified_models,
+            "readiness_known": readiness_known,
+            "error": "; ".join(errors) if registry["configured"] and not reachable else "",
+            "gateways": gateways,
+        },
         "search": {"configured": bool(settings.searxng_url.strip())},
-        "privacy": {"local_only_binding": True, "archive_auto_shared": False},
+        "privacy": {"archive_auto_shared": False},
     }
 
 
 @app.get("/api/models")
 async def models() -> dict[str, Any]:
-    if not gateway_ready():
-        return {"configured": False, "data": []}
     try:
-        return {"configured": True, "data": await list_ready_models()}
+        registry = await get_model_registry()
+        return registry
+    except GatewayError as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error
+
+
+@app.get("/api/gateways")
+async def gateways() -> dict[str, Any]:
+    try:
+        registry = await get_model_registry()
+        return {"configured": registry["configured"], "data": registry["gateways"]}
     except GatewayError as error:
         raise HTTPException(status_code=502, detail=str(error)) from error
 
