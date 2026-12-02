@@ -1882,3 +1882,75 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .model-filter-group button, .model-filter-group select { flex: 1; min-width: 0; }
 
   .model-gateway-state { max-width: 42%; }
+
+/* Model catalogue surfaces follow the same dark, neutral system. */
+.model-pool-toolbar > input,
+.model-filter-group button,
+.model-filter-group select {
+  color: var(--text);
+  background: var(--workspace-card);
+  border-color: var(--line);
+}
+.model-filter-group button.active {
+  color: var(--strong);
+  background: var(--workspace-raised);
+  border-color: var(--line-strong);
+}
+.model-status {
+  color: var(--muted);
+  background: var(--workspace-raised);
+  border: 1px solid var(--line);
+}
+.model-status.available {
+  color: var(--strong);
+  background: var(--workspace-raised);
+}
+.model-status.unavailable {
+  color: var(--muted);
+  background: var(--workspace-card);
+}
+.model-status.unknown {
+  color: var(--muted);
+  background: transparent;
+  border-style: dashed;
+}
+.model-catalog-meta span {
+  color: var(--muted);
+  background: var(--workspace-card);
+  border-color: var(--line);
+}
+.gateway-settings-list {
+  display: grid;
+  gap: 0;
+  margin-top: 10px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+.gateway-settings-row {
+  display: flex;
+  min-width: 0;
+  min-height: 30px;
+  align-items: center;
+  gap: 8px;
+}
+.gateway-settings-row > span:nth-child(2) {
+  flex: 1;
+  color: var(--text);
+  font-size: 10px;
+}
+.gateway-settings-row small {
+  max-width: 55%;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .model-pool-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .model-pool-stats .stat-card:last-child { grid-column: 1 / -1; }
+  .model-pool-toolbar { align-items: stretch; }
+  .model-pool-toolbar > input { width: 100%; }
+  .model-filter-group { width: 100%; }
+  .model-filter-group button, .model-filter-group select { flex: 1; min-width: 0; }
+}
