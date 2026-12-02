@@ -260,7 +260,7 @@ function App() {
   }
 
   const searchItems = useMemo<SearchItem[]>(() => [
-    { label: "New chat", meta: "Start a task", view: "chat" },
+    { label: "New task", meta: "Start a coding task", view: "chat" },
     { label: "Run history", meta: "Past tasks", view: "runs" },
     { label: "Memory & imports", meta: "Context library", view: "memory" },
     { label: "Model pool", meta: "Connected model catalogue", view: "models" },
@@ -596,7 +596,7 @@ function App() {
 
       {searchOpen && <div className="search-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setSearchOpen(false); }}>
         <div className="search-dialog" role="dialog" aria-modal="true" aria-label="Quick search">
-          <div className="search-input-wrap"><Search size={17} /><input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search chats and navigation..." /><kbd>ESC</kbd></div>
+          <div className="search-input-wrap"><Search size={17} /><input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search tasks and navigation..." /><kbd>ESC</kbd></div>
           <div className="search-results">{filteredSearchItems.length ? filteredSearchItems.map((item, index) => <button key={`${item.label}-${index}`} onClick={() => chooseSearchItem(item)}><span className="search-result-icon">{item.run ? <MessageSquare size={15} /> : <Search size={15} />}</span><span className="search-result-copy"><strong>{item.label}</strong><small>{item.meta}</small></span><ArrowRight size={14} /></button>) : <p>No results found.</p>}</div>
           <div className="search-footer"><span><kbd>↵</kbd> Open</span><span><kbd>Esc</kbd> Close</span></div>
         </div>
