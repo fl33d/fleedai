@@ -143,8 +143,13 @@ def invalidate_model_registry_cache() -> None:
 
 
 async def list_ready_models() -> list[dict[str, Any]]:
+    """Return models not explicitly marked unavailable for bounded inference routing.
+
+    This preserves catalogue-only entries with unknown readiness; callers must not
+    display those entries as verified ready.
+    """
     snapshot = await get_model_registry()
-    return [model for model in snapshot["data"] if model.get("available", True)]
+    return [model for model in snapshot["data"] if model.get("available") is not False]
 
 
 async def choose_model_routes(strategy: str, count: int) -> list[str]:
@@ -329,7 +334,7 @@ async def complete(
         candidates.append((connections[0], model, None))
     else:
         snapshot = await get_model_registry()
-        matches = [item for item in snapshot["data"] if item.get("model_id") == model and item.get("available", True)]
+        matches = [item for item in snapshot["data"] if item.get("model_id") == model and item.get("available") is not False]
         ranked = rank_models(matches, strategy="balanced")
         by_id = {item.id: item for item in connections}
         for record in ranked:
