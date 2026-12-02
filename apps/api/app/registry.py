@@ -289,11 +289,12 @@ def rank_models(
     required_capabilities: set[str] | None = None,
     min_context_length: int | None = None,
 ) -> list[dict[str, Any]]:
-    """Rank eligible catalogue entries using only comparable upstream metrics.
+    """Rank eligible models without comparing opaque scores across gateways.
 
-    Scores are provider-reported metadata, not an objective quality guarantee.
-    If one metric mixes fractional and 0-100 scales, that metric is ignored for
-    this ranking rather than silently comparing unlike values.
+    Provider-reported metrics are compared only inside one configured gateway,
+    where the same catalogue schema supplies the values. Across gateways,
+    configured gateway priority and catalogue order determine route preference.
+    Metrics with mixed fractional / 0-100 scales inside one gateway are ignored.
     """
     weights = {
         "fast": {"speed_score": 0.55, "reliability_score": 0.30, "intelligence_score": 0.15},
@@ -316,56 +317,60 @@ def rank_models(
         )
     ]
 
-    comparable: dict[str, tuple[float, float]] = {}
-    for field, weight in weights.items():
-        values = [
-            float(model[field])
-            for model in eligible
-            if isinstance(model.get(field), (int, float))
-            and not isinstance(model.get(field), bool)
-            and math.isfinite(float(model[field]))
-        ]
-        if not values:
-            continue
-        uses_fraction = [0 <= value <= 1 for value in values]
-        if any(uses_fraction) and not all(uses_fraction):
-            continue
-        multiplier = 100.0 if all(uses_fraction) else 1.0
-        comparable[field] = (weight, multiplier)
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for model in eligible:
+        # The gateway is the score-provenance boundary. Unknown sources are
+        # treated as one opaque default group only for backwards-compatible tests.
+        group_id = str(model.get("gateway_id") or model.get("gateway_name") or "default")
+        groups.setdefault(group_id, []).append(model)
 
-    overall_values = [
-        float(model["score"])
-        for model in eligible
-        if isinstance(model.get("score"), (int, float))
-        and not isinstance(model.get("score"), bool)
-        and math.isfinite(float(model["score"]))
-    ]
-    overall_uses_fraction = [0 <= value <= 1 for value in overall_values]
-    overall_comparable = bool(overall_values) and (
-        not any(overall_uses_fraction) or all(overall_uses_fraction)
-    )
-    overall_multiplier = 100.0 if overall_values and all(overall_uses_fraction) else 1.0
-
-    def key(model: dict[str, Any]) -> tuple[float, int, int]:
-        values = [
-            (float(model[field]) * multiplier, weight)
-            for field, (weight, multiplier) in comparable.items()
-            if isinstance(model.get(field), (int, float))
-            and not isinstance(model.get(field), bool)
-            and math.isfinite(float(model[field]))
-        ]
-        if values:
-            score = sum(value * weight for value, weight in values) / sum(weight for _, weight in values)
-        elif overall_comparable and isinstance(model.get("score"), (int, float)) and not isinstance(model.get("score"), bool):
-            score = float(model["score"]) * overall_multiplier
-        else:
-            # No comparable model-quality score: use configured priority and
-            # catalogue order as deterministic routing policy, not a quality claim.
-            score = -1.0
+    def finite_number(model: dict[str, Any], field: str) -> bool:
+        value = model.get(field)
         return (
-            score,
-            -int(model.get("gateway_priority", 100)),
-            -int(model.get("catalog_index", 0)),
+            isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and math.isfinite(float(value))
         )
 
-    return sorted(eligible, key=key, reverse=True)
+    ranked_groups: list[tuple[int, int, str, list[dict[str, Any]]]] = []
+    for group_id, group in groups.items():
+        comparable: dict[str, tuple[float, float]] = {}
+        for field, weight in weights.items():
+            values = [float(model[field]) for model in group if finite_number(model, field)]
+            if not values:
+                continue
+            uses_fraction = [0 <= value <= 1 for value in values]
+            if any(uses_fraction) and not all(uses_fraction):
+                continue
+            multiplier = 100.0 if all(uses_fraction) else 1.0
+            comparable[field] = (weight, multiplier)
+
+        overall_values = [float(model["score"]) for model in group if finite_number(model, "score")]
+        overall_uses_fraction = [0 <= value <= 1 for value in overall_values]
+        overall_comparable = bool(overall_values) and (
+            not any(overall_uses_fraction) or all(overall_uses_fraction)
+        )
+        overall_multiplier = 100.0 if overall_values and all(overall_uses_fraction) else 1.0
+
+        def model_key(model: dict[str, Any]) -> tuple[float, int]:
+            values = [
+                (float(model[field]) * multiplier, weight)
+                for field, (weight, multiplier) in comparable.items()
+                if finite_number(model, field)
+            ]
+            if values:
+                score = sum(value * weight for value, weight in values) / sum(weight for _, weight in values)
+            elif overall_comparable and finite_number(model, "score"):
+                score = float(model["score"]) * overall_multiplier
+            else:
+                # No comparable scores: preserve catalogue order within this gateway.
+                score = -1.0
+            return (score, -int(model.get("catalog_index", 0)))
+
+        group.sort(key=model_key, reverse=True)
+        priority = min(int(model.get("gateway_priority", 100)) for model in group)
+        first_index = min(int(model.get("catalog_index", 0)) for model in group)
+        ranked_groups.append((priority, first_index, group_id, group))
+
+    ranked_groups.sort(key=lambda item: (item[0], item[1], item[2]))
+    return [model for _, _, _, group in ranked_groups for model in group]
