@@ -1,6 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -9,8 +10,14 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql+asyncpg://fleedai:fleedai@localhost:5432/fleedai"
     private_dir: Path = Path("./private")
+
+    # Backwards-compatible single OpenAI-compatible gateway settings.
+    # FLEEDAI_GATEWAYS_JSON takes precedence when a multi-gateway registry is configured.
     gateway_base_url: str = "http://127.0.0.1:3001/v1"
     gateway_api_key: str = ""
+    gateways_json: str = ""
+    gateway_fallback_attempts: int = Field(default=3, ge=1, le=8)
+
     planner_model: str = ""
     researcher_model: str = ""
     analyst_model: str = ""
