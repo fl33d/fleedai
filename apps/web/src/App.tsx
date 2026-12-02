@@ -257,7 +257,7 @@ function App() {
     try {
       await api.reviewMemory(item.id, approved, externalAllowed);
       setMemories((items) => items.filter((memory) => memory.id !== item.id));
-      setNotice(approved ? (externalAllowed ? "Memory approved for optional model use." : "Memory approved locally. It will not be sent to models.") : "Memory candidate rejected.");
+      setNotice(approved ? (externalAllowed ? "Memory approved for optional model use." : "Memory approved for this workspace. It will not be sent to models.") : "Memory candidate rejected.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not update memory");
     }
@@ -589,7 +589,7 @@ function App() {
         {view === "settings" && <div className="page-wrap"><section className="content-view">
           <div className="page-heading"><div className="eyebrow">CONFIGURATION</div><h1>Settings</h1><p>Manage server-side model gateway configuration and review the current connection state.</p></div>
           <div className="settings-grid">
-            <div className="settings-card"><div className="settings-card-head"><div className="info-icon"><Network size={16} /></div><div><h3>Model gateway</h3><span>{gatewayDetail}</span></div><span className={`connection-pill ${gatewayStatus}`}><i />{gatewayLabel}</span></div><div className="settings-details"><div><span>Base URL</span><code>{status?.gateway?.configured === true ? "Configured server-side" : status?.gateway?.configured === false ? "Not configured" : "Configuration unknown"}</code></div><div><span>Reported ready</span><strong>{status?.gateway?.ready_models == null ? "—" : status.gateway.ready_models}</strong></div><div><span>Credentials</span><strong>Server-side only</strong></div></div><p className="settings-help">Configure <code>FLEEDAI_GATEWAYS_JSON</code> and referenced provider key variables in the server environment. Credentials stay on the server and are never sent to the browser.</p></div>
+            <div className="settings-card"><div className="settings-card-head"><div className="info-icon"><Network size={16} /></div><div><h3>Model gateways</h3><span>{gatewayDetail}</span></div><span className={`connection-pill ${gatewayStatus}`}><i />{gatewayLabel}</span></div><div className="settings-details"><div><span>Base URL</span><code>{status?.gateway?.configured === true ? "Configured server-side" : status?.gateway?.configured === false ? "Not configured" : "Configuration unknown"}</code></div><div><span>Reported ready</span><strong>{status?.gateway?.ready_models == null ? "—" : status.gateway.ready_models}</strong></div><div><span>Credentials</span><strong>Server-side only</strong></div></div><p className="settings-help">Configure <code>FLEEDAI_GATEWAYS_JSON</code> and referenced provider key variables in the server environment. Credentials stay on the server and are never sent to the browser.</p></div>
             <div className="settings-card"><div className="settings-card-head"><div className="info-icon"><Search size={16} /></div><div><h3>Web search</h3><span>{searchConfigured ? "SearXNG endpoint configured" : "Optional connector"}</span></div><span className={`connection-pill ${searchConfigured ? "online" : "offline"}`}><i />{searchConfigured ? "Configured" : "Off"}</span></div><p className="settings-help">Set <code>FLEEDAI_SEARXNG_URL</code> to an existing SearXNG base URL in <code>.env</code>. The Web search composer control becomes available when this connector is configured.</p></div>
             <div className="settings-card"><div className="settings-card-head"><div className="info-icon"><LockKeyhole size={16} /></div><div><h3>Privacy boundaries</h3><span>Current safeguards</span></div><ShieldCheck className="verified-icon" size={17} /></div><ul className="privacy-list"><li><CheckCircle2 size={14} /> Application-level workspace isolation is in progress</li><li><CheckCircle2 size={14} /> Original archive never enters model prompts</li><li><CheckCircle2 size={14} /> Pending memories are excluded by default</li><li><CheckCircle2 size={14} /> External use requires explicit approval and task opt-in</li></ul></div>
             <div className="settings-card"><div className="settings-card-head"><div className="info-icon"><Database size={16} /></div><div><h3>Storage</h3><span>PostgreSQL + pgvector</span></div></div><p className="settings-help">Task runs, imported text and memory review state are stored in PostgreSQL. The vector extension is enabled; semantic embeddings are not yet generated.</p></div>
@@ -646,6 +646,21 @@ function strategyDescription(strategy: string) {
   return "Choose a suitable model per task";
 }
 
+
+function formatContext(value: number) {
+  if (value >= 1_000_000) return (value / 1_000_000).toFixed(value % 1_000_000 === 0 ? 0 : 1) + "M";
+  if (value >= 1024) return Math.round(value / 1024) + "K";
+  return String(value);
+}
+
+function formatScore(value: number) {
+  return String(Math.round(value <= 1 ? value * 100 : value));
+}
+
+function formatModelMeta(value: Record<string, unknown> | string | number) {
+  const text = typeof value === "object" ? JSON.stringify(value) : String(value);
+  return text.length > 64 ? text.slice(0, 61) + "..." : text;
+}
 
 function renderableMarkdown(value: string) {
   return value.replace(/\\([`*_])/g, "$1");
