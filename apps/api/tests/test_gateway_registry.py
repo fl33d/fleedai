@@ -146,3 +146,58 @@ async def test_unverified_catalogue_model_can_be_pinned_across_multiple_gateways
     assert result["content"] == "ok"
     assert post.await_count == 1
     assert post.await_args.args[0].id == "first"
+
+
+@pytest.mark.asyncio
+async def test_model_discovery_marks_catalogue_only_models_unverified(monkeypatch):
+    original_client = httpx.AsyncClient
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path.endswith("/models")
+        return httpx.Response(200, json={"data":[{"id":"model-a","name":"Model A"}]})
+
+    def client_factory(*, timeout):
+        return original_client(transport=httpx.MockTransport(handler), timeout=timeout)
+
+    monkeypatch.setattr(gateway.httpx, "AsyncClient", client_factory)
+    models, status = await gateway._fetch_connection_models(_connection("gateway"))
+    assert status["reachable"] is True
+    assert status["model_count"] == 1
+    assert models[0]["id"] == "gateway::model-a"
+    assert models[0]["available"] is None
+    assert models[0]["execution_status"] == "unknown"
+
+
+@pytest.mark.asyncio
+async def test_model_discovery_rejects_malformed_catalogue_shape(monkeypatch):
+    original_client = httpx.AsyncClient
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"data":{"not":"a list"}})
+
+    def client_factory(*, timeout):
+        return original_client(transport=httpx.MockTransport(handler), timeout=timeout)
+
+    monkeypatch.setattr(gateway.httpx, "AsyncClient", client_factory)
+    models, status = await gateway._fetch_connection_models(_connection("gateway"))
+    assert models == []
+    assert status["reachable"] is False
+    assert "did not return a model list" in status["error"]
+
+
+@pytest.mark.asyncio
+async def test_model_discovery_does_not_expose_api_key_in_error(monkeypatch):
+    original_client = httpx.AsyncClient
+    secret = "test-secret"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(401, text="unauthorized " + secret)
+
+    def client_factory(*, timeout):
+        return original_client(transport=httpx.MockTransport(handler), timeout=timeout)
+
+    monkeypatch.setattr(gateway.httpx, "AsyncClient", client_factory)
+    models, status = await gateway._fetch_connection_models(_connection("gateway"))
+    assert models == []
+    assert status["reachable"] is False
+    assert secret not in status["error"]
