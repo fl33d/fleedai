@@ -220,3 +220,38 @@ def test_ranker_does_not_compare_mixed_metric_scales():
     ]
     ranked = rank_models(models, strategy="fast")
     assert [item["id"] for item in ranked] == ["fraction", "percentage"]
+
+
+def test_ranker_does_not_compare_metrics_across_gateways():
+    models = [
+        {
+            "id": "first-low-score",
+            "gateway_id": "first",
+            "gateway_priority": 10,
+            "catalog_index": 0,
+            "available": True,
+            "speed_score": 20,
+        },
+        {
+            "id": "second-high-score",
+            "gateway_id": "second",
+            "gateway_priority": 20,
+            "catalog_index": 0,
+            "available": True,
+            "speed_score": 99,
+        },
+        {
+            "id": "first-fast",
+            "gateway_id": "first",
+            "gateway_priority": 10,
+            "catalog_index": 1,
+            "available": True,
+            "speed_score": 80,
+        },
+    ]
+    ranked = rank_models(models, strategy="fast")
+    assert [item["id"] for item in ranked] == [
+        "first-fast",
+        "first-low-score",
+        "second-high-score",
+    ]
