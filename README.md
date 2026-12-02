@@ -1,4 +1,4 @@
-# fleedai
+# FleedAI
 
 **A private, local-first multi-model AI platform.** One interface; multiple independent workers; one controlled orchestration layer.
 
@@ -197,7 +197,7 @@ Set `VITE_API_BASE_URL=http://localhost:8000` in `apps/web/.env.local` when usin
 
 This project is maintained in the **`fl33d/fleedai`** repository. Keep `.env`, `private/`, exports, provider keys and database dumps out of Git.
 
-**Private address:** [ai.fleed.app](https://ai.fleed.app/). The hostname is routed through the existing Cloudflare Tunnel and protected by Cloudflare Access. A request without an authorised Access session is redirected to the Access sign-in page. The application itself still binds to loopback on the host; the machine and its services must be running for the address to work.
+**Intended private address:** `https://code.fleed.app`. The hostname change is not active from this repository update alone: Cloudflare DNS, the Tunnel route and the Access application must be switched separately. Keep the Access policy enabled; do not add a public bypass. The application itself still binds to loopback on the host, and the machine and its services must be running for the address to work.
 
 Cloudflare Access is the external access gate, not application-level user authentication. Keep its policy enabled, do not add a public bypass, and do not expose ports 3000, 8000, 3001 or the database directly to the internet. The private hostname is not a public demo or a promise of production readiness.
 
