@@ -295,3 +295,40 @@ async def test_gateway_qualified_model_pins_exact_connection(monkeypatch):
     assert post.await_count == 1
     assert post.await_args.args[0].id == "second"
     assert post.await_args.args[1] == "exact-model"
+
+
+@pytest.mark.asyncio
+async def test_model_discovery_marks_invalid_json_unreachable(monkeypatch):
+    original_client = httpx.AsyncClient
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text="not-json")
+
+    def client_factory(*, timeout):
+        return original_client(transport=httpx.MockTransport(handler), timeout=timeout)
+
+    monkeypatch.setattr(gateway.httpx, "AsyncClient", client_factory)
+    models, status = await gateway._fetch_connection_models(_connection("gateway"))
+    assert models == []
+    assert status["reachable"] is False
+    assert status["error"]
+
+
+@pytest.mark.asyncio
+async def test_model_discovery_skips_malformed_individual_records(monkeypatch):
+    original_client = httpx.AsyncClient
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={
+            "data":[None, {}, {"id": None}, {"id":"valid-model"}]
+        })
+
+    def client_factory(*, timeout):
+        return original_client(transport=httpx.MockTransport(handler), timeout=timeout)
+
+    monkeypatch.setattr(gateway.httpx, "AsyncClient", client_factory)
+    models, status = await gateway._fetch_connection_models(_connection("gateway"))
+    assert status["reachable"] is True
+    assert status["model_count"] == 1
+    assert [item["model_id"] for item in models] == ["valid-model"]
+    assert models[0]["available"] is None
