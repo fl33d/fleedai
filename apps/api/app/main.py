@@ -39,7 +39,7 @@ async def lifespan(_: FastAPI):
     await engine.dispose()
 
 
-app = FastAPI(title="FleedAI API", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Code API", version="0.1.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
@@ -71,7 +71,7 @@ def _run_json(run: TaskRun) -> dict[str, Any]:
 
 @app.get("/health")
 async def health() -> dict[str, str]:
-    return {"status": "ok", "service": "fleedai-api"}
+    return {"status": "ok", "service": "code-api"}
 
 
 @app.get("/api/status")
@@ -80,7 +80,7 @@ async def status() -> dict[str, Any]:
         registry = await get_model_registry()
     except GatewayError as error:
         return {
-            "app": "FleedAI",
+            "app": "Code",
             "database": "connected",
             "gateway": {
                 "configured": None,
@@ -93,7 +93,7 @@ async def status() -> dict[str, Any]:
                 "gateways": [],
             },
             "search": {"configured": bool(settings.searxng_url.strip())},
-            "privacy": {"local_only_binding": True, "archive_auto_shared": False},
+            "privacy": {"archive_auto_shared": False},
         }
 
     gateways = registry["gateways"]
@@ -117,7 +117,7 @@ async def status() -> dict[str, Any]:
             "gateways": gateways,
         },
         "search": {"configured": bool(settings.searxng_url.strip())},
-        "privacy": {"local_only_binding": True, "archive_auto_shared": False},
+        "privacy": {"archive_auto_shared": False},
     }
 
 
