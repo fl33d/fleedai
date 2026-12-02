@@ -39,6 +39,7 @@ function App() {
   const [modelGateways, setModelGateways] = useState<GatewayStatus[]>([]);
   const [modelCatalogLoading, setModelCatalogLoading] = useState(false);
   const [modelCatalogError, setModelCatalogError] = useState("");
+  const [modelCatalogReload, setModelCatalogReload] = useState(0);
   const [modelSearch, setModelSearch] = useState("");
   const [modelFilters, setModelFilters] = useState<string[]>([]);
   const [minimumContext, setMinimumContext] = useState("0");
@@ -148,7 +149,7 @@ function App() {
       if (!cancelled) setModelCatalogLoading(false);
     });
     return () => { cancelled = true; };
-  }, [view]);
+  }, [view, modelCatalogReload]);
 
   useEffect(() => {
     try {
@@ -528,11 +529,11 @@ function App() {
 
         {view === "memory" && <div className="page-wrap"><section className="content-view">
           <div className="page-heading"><div className="eyebrow">CONTEXT LIBRARY</div><h1>Memory &amp; imports</h1><p>Review imported context and decide which memories can be included in tasks.</p></div>
-          <div className="import-card"><div className="import-symbol"><Archive size={19} /></div><div className="import-copy"><strong>Import ChatGPT data export</strong><span>Choose the ZIP from your export email. The importer never calls a model.</span><small>Original archive retained in private/import/exports · duplicate ZIPs detected by SHA-256</small></div><label className="upload-button">{busyImport ? <><span className="spinner dark" /> Importing</> : <><FileUp size={14} /> Choose ZIP</>}<input type="file" accept=".zip,application/zip" disabled={busyImport} onChange={(event) => { void importFile(event.target.files?.[0]); event.currentTarget.value = ""; }} /></label></div>
+          <div className="import-card"><div className="import-symbol"><Archive size={19} /></div><div className="import-copy"><strong>Import ChatGPT data export</strong><span>Choose the ZIP from your export email. The importer never calls a model.</span><small>Original archive retained separately from model context · duplicate ZIPs detected by SHA-256</small></div><label className="upload-button">{busyImport ? <><span className="spinner dark" /> Importing</> : <><FileUp size={14} /> Choose ZIP</>}<input type="file" accept=".zip,application/zip" disabled={busyImport} onChange={(event) => { void importFile(event.target.files?.[0]); event.currentTarget.value = ""; }} /></label></div>
           <div className="memory-stats"><div className="stat-card"><span>Pending review</span><strong>{memories.length}</strong><small>Need your decision</small></div><div className="stat-card"><span>Imports</span><strong>{imports.length}</strong><small>Export archives indexed</small></div><div className="stat-card"><span>Model access</span><strong>Off</strong><small>Nothing shared by default</small></div></div>
           <div className="section-heading"><div><div className="eyebrow">REVIEW QUEUE</div><h2>Suggested memories</h2></div><span className="section-note">{memories.length} awaiting review</span></div>
-          <div className="memory-list">{memories.length ? memories.map((item) => <article className="memory-card" key={item.id}><div className="memory-card-top"><span className="pending-dot" /> PENDING REVIEW <span className="memory-date">{item.created_at ? new Date(item.created_at).toLocaleDateString() : ""}</span></div><h3>{item.title}</h3><p>{item.content}</p><div className="memory-actions"><button className="quiet-button" onClick={() => void review(item, false, false)}><X size={13} /> Reject</button><button className="approve-local" onClick={() => void review(item, true, false)}><Check size={13} /> Approve locally</button><button className="approve-external" onClick={() => { if (window.confirm("This memory may be included in a prompt to an external model, but only when you opt in on a task. Approve external use?")) void review(item, true, true); }}><Send size={12} /> Approve for model use</button></div></article>) : <EmptyState title="Nothing waiting for review" text="No pending candidates. Import an export to review possible memories." />}</div>
-          {imports.length > 0 && <div className="section-block"><div className="section-heading"><div><div className="eyebrow">SOURCE ARCHIVES</div><h2>Imported exports</h2></div></div><div className="history-list">{imports.map((item) => <div className="history-row static-row" key={item.id}><div className="history-icon"><Archive size={16} /></div><div className="history-copy"><strong>{item.filename}</strong><span>{item.conversation_count} conversations · {item.message_count} messages</span></div><span className="status-tag completed">Local</span></div>)}</div></div>}
+          <div className="memory-list">{memories.length ? memories.map((item) => <article className="memory-card" key={item.id}><div className="memory-card-top"><span className="pending-dot" /> PENDING REVIEW <span className="memory-date">{item.created_at ? new Date(item.created_at).toLocaleDateString() : ""}</span></div><h3>{item.title}</h3><p>{item.content}</p><div className="memory-actions"><button className="quiet-button" onClick={() => void review(item, false, false)}><X size={13} /> Reject</button><button className="approve-local" onClick={() => void review(item, true, false)}><Check size={13} /> Approve for workspace</button><button className="approve-external" onClick={() => { if (window.confirm("This memory may be included in a prompt to an external model, but only when you opt in on a task. Approve external use?")) void review(item, true, true); }}><Send size={12} /> Approve for model use</button></div></article>) : <EmptyState title="Nothing waiting for review" text="No pending candidates. Import an export to review possible memories." />}</div>
+          {imports.length > 0 && <div className="section-block"><div className="section-heading"><div><div className="eyebrow">SOURCE ARCHIVES</div><h2>Imported exports</h2></div></div><div className="history-list">{imports.map((item) => <div className="history-row static-row" key={item.id}><div className="history-icon"><Archive size={16} /></div><div className="history-copy"><strong>{item.filename}</strong><span>{item.conversation_count} conversations · {item.message_count} messages</span></div><span className="status-tag completed">Stored</span></div>)}</div></div>}
         </section></div>}
 
         {view === "models" && <div className="page-wrap"><section className="content-view">
@@ -563,7 +564,7 @@ function App() {
             </div>
           </div>
           <div className="model-pool-results-head"><strong>{visibleModels.length} of {modelCatalog.length} shown models</strong><button type="button" onClick={() => { setModelFilters([]); setMinimumContext("0"); setModelSearch(""); }}>Clear filters</button></div>
-          {modelCatalogLoading ? <EmptyState title="Loading model catalogue" text="Discovering models across configured gateways." /> : modelCatalogError ? <EmptyState title="Catalogue unavailable" text={modelCatalogError} /> : visibleModels.length ? <div className="model-catalog-list">
+          {modelCatalogLoading ? <EmptyState title="Loading model catalogue" text="Discovering models across configured gateways." /> : modelCatalogError ? <><EmptyState title="Catalogue unavailable" text={modelCatalogError} /><button className="quiet-button" type="button" onClick={() => setModelCatalogReload((value) => value + 1)}>Retry catalogue</button></> : visibleModels.length ? <div className="model-catalog-list">
             {visibleModels.map((model) => <article className="model-catalog-card" key={model.id}>
               <div className="model-catalog-main">
                 <div><strong>{model.name}</strong><small>{model.provider} · {model.gateway_name}</small></div>
@@ -581,7 +582,7 @@ function App() {
               </div>
               <div className="model-catalog-id">{model.id}</div>
             </article>)}
-          </div> : <EmptyState title="No models match these filters" text="Change the search or capability filters to see more models." />}
+          </div> : modelCatalog.length === 0 ? <EmptyState title="No models catalogued" text="No model entries were returned by the configured gateways." /> : <EmptyState title="No models match these filters" text="Change the search or capability filters to see more models." />}
         </section></div>}
 
 
