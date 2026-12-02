@@ -1954,3 +1954,38 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .model-filter-group { width: 100%; }
   .model-filter-group button, .model-filter-group select { flex: 1; min-width: 0; }
 }
+
+
+/* Product truth and accessibility refinements. */
+.welcome-kicker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.welcome-status {
+  margin-left: 5px;
+  color: var(--workspace-quiet);
+  font-size: 8px;
+  font-weight: 500;
+  letter-spacing: .035em;
+  text-transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation: none !important;
+    transition: none !important;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .sidebar, .topbar, .chat-composer, .model-menu, .search-dialog {
+    background: #121212 !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  .search-overlay, .inspector-scrim {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
